@@ -236,10 +236,10 @@
                 <span class="text-xs font-bold text-slate-600 whitespace-nowrap">🎨 กรองสังกัดสี:</span>
                 <select v-model="adminFilterColor" class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-700 outline-none flex-1 md:flex-none">
                     <option value="all">แสดงทุกสีทั้งหมด</option>
-                    <option value="blue">🟦 สีน้ำเงิน (ก่อสร้าง/การตลาด/DBT/IT)</option>
+                    <option value="blue">🟦 สีน้ำเงิน (ก่อสร้าง/คอม/โรงแรม)</option>
                     <option value="green">🟩 สีเขียว (ช่างยนต์/การบัญชี)</option>
-                    <option value="purple">🟪 สีม่วง (ไมซ์/อาหาร/ท่องเที่ยว/กล/อิเล็กฯ)</option>
-                    <option value="orange">🟧 สีแสด (ไฟฟ้า/โภชนาการ/โรงแรม)</option>
+                    <option value="purple">🟪 สีม่วง (ไมซ์/อาหาร/ท่องเที่ยว/กล/อิเล็กฯ/การตลาด)</option>
+                    <option value="orange">🟧 สีแสด (ไฟฟ้า/โภชนาการ/ไอที)</option>
                 </select>
             </div>
         </div>
@@ -516,7 +516,7 @@
                                         ✓ อนุมัติบัญชี
                                     </button>
                                     <button @click="resetPasswordToDefault(u)" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-sm transition">
-                                        🔑 รีเซ็ตรหัสเป็น "1"
+                                        🔑 รีเซ็ตรหัสผ่าน
                                     </button>
                                 </td>
                             </tr>
@@ -538,11 +538,11 @@
             </div>
             <form @submit.prevent="submitForcedPasswordChange" class="space-y-3.5">
                 <div>
-                    <label class="text-xs font-bold text-slate-600 mb-1 block">รหัสผ่านเดิม (หากเพิ่งถูกรีเซ็ตให้ใส่ 1)</label>
+                    <label class="text-xs font-bold text-slate-600 mb-1 block">รหัสผ่านเดิม (หากเพิ่งถูกรีเซ็ตให้ใส่ 1234)</label>
                     <input v-model="forcePwForm.old_password" type="password" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none" required>
                 </div>
                 <div>
-                    <label class="text-xs font-bold text-slate-600 mb-1 block">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร และห้ามเป็น 1)</label>
+                    <label class="text-xs font-bold text-slate-600 mb-1 block">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร และห้ามเป็น 1234)</label>
                     <input v-model="forcePwForm.new_password" type="password" minlength="6" placeholder="ตั้งรหัสผ่านใหม่ 6 ตัวขึ้นไป" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-amber-300" required>
                 </div>
                 <div>
@@ -922,7 +922,7 @@
 <script>
 const { createApp, ref, computed, onMounted } = Vue;
 
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby3Djm_i5DGsvptSEiU6UG3_woc731uSo01wK0m3IJxzlo2wcGDqFGmwGk32EAADCqP/exec';
+const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyUxMV5nMOhkkqKHzAWCuMk9S4frih055RN5axcg5Qec2Juta1dSxy8ZS76DbN9544Q/exec';
 
 createApp({
     setup() {
@@ -959,12 +959,20 @@ createApp({
         const transactionForm = ref({ id: null, description: '', amount: '', type: 'expense', color: 'blue', confirm_password: '' });
         const profileForm = ref({ full_name: '', old_password: '', new_password: '' });
 
-        const departments = {
-            blue: ['ช่างก่อสร้าง', 'การตลาด', 'เทคโนโลยีธุรกิจดิจิทัล', 'เทคโนโลยีสารสนเทศ', 'คณะครู/บุคลากร'],
+        // const departments = {
+        //     blue: ['ช่างก่อสร้าง', 'การตลาด', 'เทคโนโลยีธุรกิจดิจิทัล', 'เทคโนโลยีสารสนเทศ', 'คณะครู/บุคลากร'],
+        //     green: ['ช่างยนต์', 'การบัญชี', 'คณะครู/บุคลากร'],
+        //     purple: ['ไมซ์และอีเว้น', 'แปรรูปอาหาร', 'การท่องเที่ยว', 'ท่องเที่ยวเชิงคุณภาพ', 'ช่างกล', 'ช่างอิเล็กทรอนิกส์', 'คณะครู/บุคลากร'],
+        //     orange: ['ช่างไฟฟ้า', 'อาหารและโภชนาการ', 'การโรงแรม', 'คณะครู/บุคลากร']
+        // };
+
+         const departments = {
+            blue: ['ช่างก่อสร้าง', 'เทคโนโลยีธุรกิจดิจิทัล','การโรงแรม', 'คณะครู/บุคลากร'],
             green: ['ช่างยนต์', 'การบัญชี', 'คณะครู/บุคลากร'],
-            purple: ['ไมซ์และอีเว้น', 'แปรรูปอาหาร', 'การท่องเที่ยว', 'ท่องเที่ยวเชิงคุณภาพ', 'ช่างกล', 'ช่างอิเล็กทรอนิกส์', 'คณะครู/บุคลากร'],
-            orange: ['ช่างไฟฟ้า', 'อาหารและโภชนาการ', 'การโรงแรม', 'คณะครู/บุคลากร']
+            purple: ['ไมซ์และอีเว้น', 'แปรรูปอาหาร', 'การท่องเที่ยว', 'ท่องเที่ยวเชิงคุณภาพ', 'ช่างกล', 'ช่างอิเล็กทรอนิกส์','การตลาด', 'คณะครู/บุคลากร'],
+            orange: ['ช่างไฟฟ้า', 'อาหารและโภชนาการ', 'เทคโนโลยีสารสนเทศ','คณะครู/บุคลากร']
         };
+
 
         const shirtSizes = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL'];
 
@@ -1049,7 +1057,7 @@ createApp({
                     localStorage.setItem('ck_token', res.token);
                     localStorage.setItem('ck_user', JSON.stringify(res.user));
 
-                    if (res.must_reset || authForm.value.password === '1') {
+                    if (res.must_reset || authForm.value.password === '1234') {
                         Swal.close();
                         forcePwForm.value = { old_password: authForm.value.password, new_password: '', confirm_password: '' };
                         mustResetModal.value = true;
@@ -1669,10 +1677,10 @@ createApp({
         const resetPasswordToDefault = async (u) => {
             const confirm = await Swal.fire({
                 title: `รีเซ็ตรหัสผ่านของ "${u.username}"?`,
-                html: 'รหัสผ่านจะถูกรีเซ็ตกลับเป็นค่าเริ่มต้นคือ <b class="text-rose-600 text-lg">1</b>',
+                html: 'รหัสผ่านจะถูกรีเซ็ตกลับเป็นค่าเริ่มต้นคือ <b class="text-rose-600 text-lg">1234</b>',
                 icon: 'warning',
                 showCancelButton: true,
-                confirmButtonText: 'ยืนยันรีเซ็ตเป็น 1',
+                confirmButtonText: 'ยืนยันรีเซ็ตเป็น 1234',
                 cancelButtonText: 'ยกเลิก'
             });
             if (!confirm.isConfirmed) return;
@@ -1680,7 +1688,7 @@ createApp({
             Swal.fire({ title: 'กำลังรีเซ็ตรหัสผ่าน...', didOpen: () => Swal.showLoading() });
             const res = await callSheet('adminResetPassword', { id: u.id });
             if (res && res.status === 'success') {
-                Swal.fire('รีเซ็ตสำเร็จ!', `รหัสผ่านของ ${u.username} ถูกรีเซ็ตเป็น "1" เรียบร้อยแล้ว`, 'success');
+                Swal.fire('รีเซ็ตสำเร็จ!', `รหัสผ่านของ ${u.username} ถูกรีเซ็ตเป็น "1234" เรียบร้อยแล้ว`, 'success');
             } else {
                 Swal.fire('ผิดพลาด', res ? res.message : 'ไม่สามารถรีเซ็ตได้', 'error');
             }
