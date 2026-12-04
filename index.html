@@ -8,7 +8,9 @@
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- เปลี่ยนมาใช้ html2canvas + jsPDF โดยตรง เพื่อเรนเดอร์ทีละหน้า ป้องกันปัญหา Canvas เกินขนาดจนเป็นหน้าขาว -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <!-- SheetJS สำหรับอ่านไฟล์ Excel ทุกหน้า ทุกตาราง -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -26,6 +28,15 @@
             color: #1e293b;
         }
         h1, h2, h3, h4, .font-heading { font-family: 'Kanit', sans-serif; }
+        .main-app-layer {
+            position: relative;
+            z-index: 10;
+            min-height: 100vh;
+            background-color: #f4f5f9;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(184, 51, 106, 0.08) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(91, 75, 214, 0.08) 0px, transparent 50%);
+        }
         .glass-card {
             background: rgba(255, 255, 255, 0.95);
             backdrop-filter: blur(12px);
@@ -53,38 +64,42 @@
         .badge-orange { background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; }
         .badge-admin { background: #1e293b; color: #ffffff; border: 1px solid #0f172a; }
 
-        /* สไตล์สำหรับสร้าง PDF */
+        /* สไตล์สำหรับสร้าง PDF ทีละหน้า (วางซ่อนไว้ด้านหลัง main-app-layer ที่พิกัด 0,0 เพื่อไม่ให้เกิดบั๊ก Scroll Offset) */
         #pdf-container {
-            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 794px; /* ความกว้าง A4 ที่ 96 DPI */
+            z-index: 1;
+            pointer-events: none;
             font-family: 'Sarabun', sans-serif;
-            color: #000;
-            background: #fff;
+            color: #000000;
+            background: #ffffff;
         }
         .pdf-page {
-            page-break-after: always;
-            padding: 12mm 14mm;
-            background: white;
-            width: 210mm;
-            min-height: 285mm;
+            padding: 36px 42px;
+            background: #ffffff;
+            width: 794px;
+            min-height: 1122px; /* ความสูง A4 ที่ 96 DPI */
             box-sizing: border-box;
             position: relative;
         }
-        .pdf-page:last-child { page-break-after: auto; }
         .pdf-header {
             text-align: center;
-            margin-bottom: 12px;
+            margin-bottom: 14px;
             border-bottom: 2px solid #1e293b;
             padding-bottom: 8px;
         }
         .pdf-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 11.5px;
+            font-size: 12px;
             margin-bottom: 12px;
         }
         .pdf-table th, .pdf-table td {
             border: 1px solid #334155;
             padding: 5px 6px;
+            line-height: 1.35;
         }
         .pdf-table th {
             background-color: #f1f5f9;
@@ -94,15 +109,16 @@
         .pdf-size-box {
             border: 1.5px solid #1e293b;
             border-radius: 6px;
-            padding: 8px 10px;
+            padding: 10px 12px;
             background-color: #f8fafc;
-            font-size: 11.5px;
+            font-size: 12px;
         }
     </style>
 </head>
-<body class="min-h-screen pb-20 text-sm">
-<div id="app">
+<body class="min-h-screen text-sm">
+<div id="app" class="relative">
 
+    <div class="main-app-layer pb-20">
     <!-- ================= NAVBAR ================= -->
     <nav v-if="token" class="bg-white/95 backdrop-blur-md sticky top-0 z-40 border-b border-slate-200 shadow-sm">
         <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex justify-between items-center">
@@ -154,11 +170,6 @@
                 <h1 class="text-2xl sm:text-3xl font-heading font-bold text-slate-800">ระบบจัดการชงโคเกมส์</h1>
                 <p class="text-slate-500 text-xs mt-1">วิทยาลัยเทคนิคพังงา • Phangnga Technical College</p>
             </div>
-
-            <!-- <div class="flex bg-slate-100 p-1 rounded-xl mb-5">
-                <button type="button" @click="isLoginMode = true" :class="isLoginMode ? 'bg-white shadow text-purple-700 font-bold' : 'text-slate-500'" class="flex-1 py-2.5 rounded-lg text-xs transition">เข้าสู่ระบบ</button>
-                <button type="button" @click="isLoginMode = false" :class="!isLoginMode ? 'bg-white shadow text-purple-700 font-bold' : 'text-slate-500'" class="flex-1 py-2.5 rounded-lg text-xs transition">ลงทะเบียนคณะทำงาน</button>
-            </div> -->
 
             <form @submit.prevent="authAction" class="space-y-3.5" autocomplete="off">
                 <div>
@@ -281,7 +292,7 @@
                         <button v-if="canEditMembers" @click="$refs.excelInput.click()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 flex-1 sm:flex-none transition">
                             📥 Import Excel
                         </button>
-                        <button @click="exportPDF" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 flex-1 sm:flex-none transition">
+                        <button @click="exportPDF" :disabled="isExportingPDF" class="bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 flex-1 sm:flex-none transition">
                             📄 Export PDF (แยกห้อง)
                         </button>
                         <button @click="generateSummary" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 flex-1 sm:flex-none transition">
@@ -527,6 +538,7 @@
         </div>
 
     </div>
+    </div> <!-- จบ main-app-layer -->
 
     <!-- ================= MODAL 1: บังคับเปลี่ยนรหัสผ่านเมื่อรหัสเป็น "1" (must_reset) ================= -->
     <div v-if="mustResetModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4 z-[80]">
@@ -837,66 +849,71 @@
         </div>
     </div>
 
-    <!-- ================= PDF TEMPLATE (ซ่อนไว้สำหรับ Export PDF แยกห้อง เรียง 3 ตัวท้าย) ================= -->
-    <div id="pdf-container">
-        <template v-for="(deptRooms, deptName) in groupedMembers" :key="deptName">
-            <div v-for="(roomMembers, roomName) in deptRooms" :key="roomName" class="pdf-page">
-                <div class="pdf-header">
-                    <div style="font-size: 16px; font-weight: bold;">ใบเช็กรายชื่อและสำรวจไซต์เสื้อกีฬาสี "ชงโคเกมส์" วิทยาลัยเทคนิคพังงา</div>
-                    <div style="font-size: 14px; font-weight: bold; margin-top: 3px;">
-                        สังกัด: {{ getColorName(getDeptColor(deptName)) }} | แผนกวิชา: {{ deptName }} | {{ roomName }}
-                    </div>
-                    <div style="font-size: 10.5px; color: #475569; margin-top: 2px;">
-                        เรียงลำดับตามรหัสนักศึกษา 3 ตัวท้าย • พิมพ์เมื่อ: {{ new Date().toLocaleString('th-TH') }}
-                    </div>
+    <!-- ================= PDF TEMPLATE (เรนเดอร์เฉพาะตอนกด Export และแบ่งหน้าอัตโนมัติป้องกันหน้าขาว) ================= -->
+    <div id="pdf-container" v-if="isExportingPDF">
+        <!-- วนลูปแต่ละหน้าที่ถูกแบ่งขนาดพอดี A4 แล้ว (ไม่เกิน 25 คน/หน้า) -->
+        <div v-for="(page, pIdx) in pdfRoomPages" :key="'pdf-p-' + pIdx" class="pdf-page">
+            <div class="pdf-header">
+                <div style="font-size: 16px; font-weight: bold;">ใบเช็กรายชื่อและสำรวจไซต์เสื้อกีฬาสี "ชงโคเกมส์" วิทยาลัยเทคนิคพังงา</div>
+                <div style="font-size: 14px; font-weight: bold; margin-top: 3px;">
+                    สังกัด: {{ getColorName(page.color) }} | แผนกวิชา: {{ page.deptName }} | {{ page.roomName }}
+                    <span v-if="page.totalSubPages > 1" style="font-weight: normal; font-size: 12px;">
+                        (หน้า {{ page.subPage }}/{{ page.totalSubPages }})
+                    </span>
                 </div>
-
-                <table class="pdf-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 7%;">ลำดับ</th>
-                            <th style="width: 20%;">รหัสนักศึกษา</th>
-                            <th style="width: 37%;">ชื่อ - นามสกุล</th>
-                            <th style="width: 11%;">ไซต์เสื้อ</th>
-                            <th style="width: 12%;">ชำระเงิน</th>
-                            <th style="width: 13%;">ลายมือชื่อรับเสื้อ</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="(m, idx) in roomMembers" :key="m.id">
-                            <td style="text-align: center;">{{ idx + 1 }}</td>
-                            <td style="text-align: center; font-family: monospace;">{{ m.student_id || '-' }}</td>
-                            <td>{{ m.name }}</td>
-                            <td style="text-align: center; font-weight: bold;">{{ m.shirt_size }}</td>
-                            <td style="text-align: center;">{{ m.is_paid ? 'จ่ายแล้ว' : 'รอจ่าย' }}</td>
-                            <td style="text-align: center;">{{ m.is_received ? 'รับแล้ว' : '' }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div class="pdf-size-box">
-                    <div style="font-weight: bold; margin-bottom: 4px;">
-                        📊 สรุปยอดไซต์เสื้อ ({{ deptName }} - {{ roomName }}) รวมทั้งสิ้น {{ roomMembers.length }} ตัว:
-                    </div>
-                    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
-                        <span v-for="sz in shirtSizes" :key="sz" v-show="getRoomSizeSummary(roomMembers)[sz]">
-                            <strong>ไซต์ {{ sz }}:</strong> {{ getRoomSizeSummary(roomMembers)[sz] }} ตัว
-                        </span>
-                    </div>
-                    <div style="margin-top: 4px; font-size: 10.5px; color: #334155;">
-                        ชำระเงินแล้ว: {{ roomMembers.filter(x => x.is_paid).length }} คน | ค้างชำระ: {{ roomMembers.filter(x => !x.is_paid).length }} คน
-                    </div>
+                <div style="font-size: 10.5px; color: #475569; margin-top: 2px;">
+                    เรียงลำดับตามรหัสนักศึกษา 3 ตัวท้าย • พิมพ์เมื่อ: {{ exportTimestamp }}
                 </div>
             </div>
-        </template>
+
+            <table class="pdf-table">
+                <thead>
+                    <tr>
+                        <th style="width: 7%;">ลำดับ</th>
+                        <th style="width: 20%;">รหัสนักศึกษา</th>
+                        <th style="width: 37%;">ชื่อ - นามสกุล</th>
+                        <th style="width: 11%;">ไซต์เสื้อ</th>
+                        <th style="width: 12%;">ชำระเงิน</th>
+                        <th style="width: 13%;">ลายมือชื่อรับเสื้อ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="(m, idx) in page.members" :key="m.id || (pIdx + '-' + idx)">
+                        <td style="text-align: center;">{{ page.startIndex + idx + 1 }}</td>
+                        <td style="text-align: center; font-family: monospace;">{{ m.student_id || '-' }}</td>
+                        <td>{{ m.name }}</td>
+                        <td style="text-align: center; font-weight: bold;">{{ m.shirt_size }}</td>
+                        <td style="text-align: center;">{{ m.is_paid ? 'จ่ายแล้ว' : 'รอจ่าย' }}</td>
+                        <td style="text-align: center;">{{ m.is_received ? 'รับแล้ว' : '' }}</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- แสดงกล่องสรุปยอดประจำห้องในหน้าสุดท้ายของห้องนั้นๆ -->
+            <div v-if="page.isLastSubPage" class="pdf-size-box">
+                <div style="font-weight: bold; margin-bottom: 4px;">
+                    📊 สรุปยอดไซต์เสื้อ ({{ page.deptName }} - {{ page.roomName }}) รวมทั้งสิ้น {{ page.allRoomMembers.length }} ตัว:
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                    <span v-for="sz in shirtSizes" :key="sz" v-show="getRoomSizeSummary(page.allRoomMembers)[sz]">
+                        <strong>ไซต์ {{ sz }}:</strong> {{ getRoomSizeSummary(page.allRoomMembers)[sz] }} ตัว
+                    </span>
+                </div>
+                <div style="margin-top: 4px; font-size: 11px; color: #334155;">
+                    ชำระเงินแล้ว: {{ page.allRoomMembers.filter(x => x.is_paid).length }} คน | ค้างชำระ: {{ page.allRoomMembers.filter(x => !x.is_paid).length }} คน
+                </div>
+            </div>
+        </div>
 
         <!-- หน้าสุดท้าย: สรุปยอดรวมทุกไซต์ของทุกห้องที่ส่งออก -->
         <div class="pdf-page">
             <div class="pdf-header">
                 <div style="font-size: 18px; font-weight: bold;">ใบสรุปยอดรวมจำนวนเสื้อกีฬาสี "ชงโคเกมส์"</div>
-                <div style="font-size: 13px; margin-top: 4px;">วิทยาลัยเทคนิคพังงา • พิมพ์เมื่อ {{ new Date().toLocaleString('th-TH') }}</div>
+                <div style="font-size: 13px; margin-top: 4px;">
+                    วิทยาลัยเทคนิคพังงา • {{ currentExportScopeLabel }} • พิมพ์เมื่อ {{ exportTimestamp }}
+                </div>
             </div>
-            <table class="pdf-table" style="margin-top: 15px;">
+            <table class="pdf-table" style="margin-top: 16px;">
                 <thead>
                     <tr>
                         <th>ไซต์เสื้อ (Shirt Size)</th>
@@ -914,13 +931,21 @@
                     </tr>
                 </tbody>
             </table>
+            <div class="pdf-size-box" style="margin-top: 14px;">
+                <div><strong>สรุปสถานะการชำระเงินและการรับเสื้อ:</strong></div>
+                <div style="margin-top: 4px;">
+                    ชำระเงินแล้ว: <strong>{{ paidCount }}</strong> คน |
+                    ค้างชำระ: <strong>{{ filteredMembers.length - paidCount }}</strong> คน |
+                    รับเสื้อแล้ว: <strong>{{ receivedCount }}</strong> คน
+                </div>
+            </div>
         </div>
     </div>
 
 </div>
 
 <script>
-const { createApp, ref, computed, onMounted } = Vue;
+const { createApp, ref, computed, onMounted, nextTick } = Vue;
 
 const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyUxMV5nMOhkkqKHzAWCuMk9S4frih055RN5axcg5Qec2Juta1dSxy8ZS76DbN9544Q/exec';
 
@@ -932,7 +957,7 @@ createApp({
         const showPassword = ref(false);
         const currentTab = ref('members');
 
-        // Modals
+        // Modals & Export State
         const showAddMemberModal = ref(false);
         const showTransactionModal = ref(false);
         const showEditProfileModal = ref(false);
@@ -940,8 +965,10 @@ createApp({
         const mustResetModal = ref(false);
         const showImportModal = ref(false);
         const transactionMode = ref('new');
+        const isExportingPDF = ref(false);
+        const exportTimestamp = ref('');
 
-        // Data Lists (ใช้ ShallowRef เพื่อลดภาระการทำ Reactivity ของ Vue ในข้อมูลชุดใหญ่)
+        // Data Lists
         const members = ref([]);
         const budgetList = ref([]);
         const userList = ref([]);
@@ -959,20 +986,12 @@ createApp({
         const transactionForm = ref({ id: null, description: '', amount: '', type: 'expense', color: 'blue', confirm_password: '' });
         const profileForm = ref({ full_name: '', old_password: '', new_password: '' });
 
-        // const departments = {
-        //     blue: ['ช่างก่อสร้าง', 'การตลาด', 'เทคโนโลยีธุรกิจดิจิทัล', 'เทคโนโลยีสารสนเทศ', 'คณะครู/บุคลากร'],
-        //     green: ['ช่างยนต์', 'การบัญชี', 'คณะครู/บุคลากร'],
-        //     purple: ['ไมซ์และอีเว้น', 'แปรรูปอาหาร', 'การท่องเที่ยว', 'ท่องเที่ยวเชิงคุณภาพ', 'ช่างกล', 'ช่างอิเล็กทรอนิกส์', 'คณะครู/บุคลากร'],
-        //     orange: ['ช่างไฟฟ้า', 'อาหารและโภชนาการ', 'การโรงแรม', 'คณะครู/บุคลากร']
-        // };
-
-         const departments = {
-            blue: ['ช่างก่อสร้าง', 'เทคโนโลยีธุรกิจดิจิทัล','การโรงแรม', 'คณะครู/บุคลากร'],
+        const departments = {
+            blue: ['ช่างก่อสร้าง', 'เทคโนโลยีธุรกิจดิจิทัล', 'การโรงแรม', 'คณะครู/บุคลากร'],
             green: ['ช่างยนต์', 'การบัญชี', 'คณะครู/บุคลากร'],
-            purple: ['ไมซ์และอีเว้น', 'แปรรูปอาหาร', 'การท่องเที่ยว', 'ท่องเที่ยวเชิงคุณภาพ', 'ช่างกล', 'ช่างอิเล็กทรอนิกส์','การตลาด', 'คณะครู/บุคลากร'],
-            orange: ['ช่างไฟฟ้า', 'อาหารและโภชนาการ', 'เทคโนโลยีสารสนเทศ','คณะครู/บุคลากร']
+            purple: ['ไมซ์และอีเว้น', 'แปรรูปอาหาร', 'การท่องเที่ยว', 'ท่องเที่ยวเชิงคุณภาพ', 'ช่างกล', 'ช่างอิเล็กทรอนิกส์', 'การตลาด', 'คณะครู/บุคลากร'],
+            orange: ['ช่างไฟฟ้า', 'อาหารและโภชนาการ', 'เทคโนโลยีสารสนเทศ', 'คณะครู/บุคลากร']
         };
-
 
         const shirtSizes = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL'];
 
@@ -1030,7 +1049,7 @@ createApp({
                 const body = { action, token: token.value, ...payload };
                 const response = await axios.post(GOOGLE_SCRIPT_URL, JSON.stringify(body), {
                     headers: { "Content-Type": "text/plain" },
-                    timeout: 30000 // กำหนด Timeout ป้องกันค้างรอไม่มีกำหนด
+                    timeout: 30000
                 });
                 const res = response.data;
                 if (res && res.code === 401) {
@@ -1099,13 +1118,12 @@ createApp({
             }
         };
 
-        // ================= ASYNC FAST FETCH (แยกโหลดข้อมูลป้องกันค้าง) =================
+        // ================= ASYNC FAST FETCH =================
         const fetchData = async (showLoading = false) => {
             if (!token.value) return;
             if (showLoading) Swal.fire({ title: 'กำลังโหลดข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
             try {
-                // โหลดรายชื่อสมาชิกก่อนเป็นลำดับแรก (ข้อมูลหลัก)
                 const resM = await callSheet('getMembers');
                 if (Array.isArray(resM)) {
                     members.value = resM.map(m => {
@@ -1126,7 +1144,6 @@ createApp({
                     });
                 }
 
-                // โหลดข้อมูลงบประมาณเฉพาะผู้มีสิทธิ์ (แยกเรียกทีหลังเพื่อไม่ให้บล็อกการแสดงผลหน้าแรก)
                 if (canAccessBudget.value) {
                     callSheet('getBudget').then(resB => {
                         if (Array.isArray(resB)) budgetList.value = resB;
@@ -1164,7 +1181,6 @@ createApp({
             return parseInt(digits.slice(-3), 10);
         };
 
-        // Cache และ Memoize การกรองข้อมูลเพื่อลดการประมวลผลซ้ำซ้อน
         const filteredMembers = computed(() => {
             let list = members.value;
 
@@ -1189,7 +1205,6 @@ createApp({
                 );
             }
 
-            // Copy อาเรย์ก่อนซอร์ต ป้องกันผลกระทบทางอ้อม
             return [...list].sort((a, b) => {
                 if (a.department !== b.department) return String(a.department).localeCompare(String(b.department), 'th');
                 if (a.level !== b.level) return String(a.level).localeCompare(String(b.level), 'th');
@@ -1213,10 +1228,45 @@ createApp({
             return groups;
         });
 
+        // แบ่งข้อมูลแต่ละห้องออกเป็นหน้าย่อย (สูงสุด 25 คนต่อหน้า) เพื่อป้องกันการล้นหน้า A4 และป้องกันปัญหา Canvas เกินขนาด
+        const pdfRoomPages = computed(() => {
+            const MAX_ROWS_PER_PAGE = 25;
+            const pages = [];
+            for (const [deptName, deptRooms] of Object.entries(groupedMembers.value)) {
+                for (const [roomName, roomMembers] of Object.entries(deptRooms)) {
+                    const totalSubPages = Math.max(1, Math.ceil(roomMembers.length / MAX_ROWS_PER_PAGE));
+                    const roomColor = (roomMembers[0] && roomMembers[0].color) ? roomMembers[0].color : getDeptColor(deptName);
+                    for (let i = 0; i < totalSubPages; i++) {
+                        const start = i * MAX_ROWS_PER_PAGE;
+                        const slice = roomMembers.slice(start, start + MAX_ROWS_PER_PAGE);
+                        pages.push({
+                            deptName,
+                            roomName,
+                            color: roomColor,
+                            members: slice,
+                            allRoomMembers: roomMembers,
+                            startIndex: start,
+                            subPage: i + 1,
+                            totalSubPages,
+                            isLastSubPage: i === totalSubPages - 1
+                        });
+                    }
+                }
+            }
+            return pages;
+        });
+
+        const currentExportScopeLabel = computed(() => {
+            if (user.value.role === 'admin') {
+                return adminFilterColor.value === 'all' ? 'รวมทุกคณะสี' : `สังกัด${getColorName(adminFilterColor.value)}`;
+            }
+            return `สังกัด${getColorName(user.value.color)}`;
+        });
+
         const paidCount = computed(() => filteredMembers.value.filter(m => m.is_paid).length);
         const receivedCount = computed(() => filteredMembers.value.filter(m => m.is_received).length);
 
-        // ================= FAST EXCEL IMPORT (Chunk Processing) =================
+        // ================= FAST EXCEL IMPORT =================
         const excelWorkbook = ref(null);
         const excelSheetNames = ref([]);
         const selectedSheets = ref([]);
@@ -1453,7 +1503,6 @@ createApp({
             });
 
             let successCount = 0;
-            // ส่งทีละรายการแบบวนลูปพร้อมอัปเดตสถานะทีละสเต็ป ป้องกัน Timeout ของ Apps Script
             for (let i = 0; i < validRows.length; i++) {
                 const r = validRows[i];
                 Swal.update({ title: `กำลังนำเข้าข้อมูล ${i + 1} / ${validRows.length}` });
@@ -1786,32 +1835,111 @@ createApp({
             Swal.fire({ title: '📊 สรุปยอดไซต์เสื้อแยกตามแผนกและห้อง', html, width: '850px', confirmButtonText: 'ปิดหน้าต่าง' });
         };
 
-        const exportPDF = () => {
+        // ================= PAGE-BY-PAGE PDF EXPORT (แก้ปัญหาหน้าขาวสำหรับคณะสีที่มีหลายหน้า) =================
+        const exportPDF = async () => {
             if (filteredMembers.value.length === 0) {
                 Swal.fire('ไม่มีข้อมูล', 'ไม่พบรายชื่อสมาชิกสำหรับสร้างไฟล์ PDF', 'warning');
                 return;
             }
-            Swal.fire({ title: 'กำลังจัดหน้ากระดาษ PDF...', text: 'แยกตามห้องและเรียงรหัส 3 ตัวท้าย', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            if (!window.jspdf || !window.html2canvas) {
+                Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถโหลดไลบรารีสร้าง PDF ได้ กรุณารีเฟรชหน้าเว็บแล้วลองใหม่', 'error');
+                return;
+            }
 
-            setTimeout(() => {
-                const element = document.getElementById('pdf-container');
-                element.style.display = 'block';
-                const opt = {
-                    margin: 0,
-                    filename: `Chongkho_Shirts_${new Date().toISOString().slice(0, 10)}.pdf`,
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true },
-                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-                };
-                html2pdf().set(opt).from(element).save().then(() => {
-                    element.style.display = 'none';
-                    Swal.close();
-                }).catch(err => {
-                    console.error(err);
-                    element.style.display = 'none';
-                    Swal.fire('ผิดพลาด', 'ไม่สามารถสร้างไฟล์ PDF ได้', 'error');
+            exportTimestamp.value = new Date().toLocaleString('th-TH');
+            isExportingPDF.value = true;
+
+            Swal.fire({
+                title: 'กำลังเตรียมหน้ากระดาษ PDF...',
+                text: 'แยกตามห้องและเรียงรหัส 3 ตัวท้าย',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            try {
+                // รอให้ Vue เรนเดอร์ DOM ของ #pdf-container และฟอนต์ไทยพร้อมใช้งาน
+                await nextTick();
+                if (document.fonts && document.fonts.ready) {
+                    await document.fonts.ready;
+                }
+                await new Promise(resolve => setTimeout(resolve, 150));
+
+                const container = document.getElementById('pdf-container');
+                if (!container) throw new Error('ไม่พบเทมเพลตสำหรับสร้าง PDF');
+
+                const pageElements = Array.from(container.querySelectorAll('.pdf-page'));
+                if (pageElements.length === 0) throw new Error('ไม่มีหน้าข้อมูลสำหรับสร้าง PDF');
+
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    unit: 'mm',
+                    format: 'a4',
+                    orientation: 'portrait',
+                    compress: true
                 });
-            }, 300);
+
+                const pageWidthMM = 210;
+                const pageHeightMM = 297;
+
+                // เรนเดอร์ทีละหน้าเพื่อไม่ให้ขนาด Canvas เกินขีดจำกัดของเบราว์เซอร์ (ต้นเหตุหน้าสีขาว)
+                for (let i = 0; i < pageElements.length; i++) {
+                    Swal.update({
+                        title: `กำลังสร้างไฟล์ PDF (${i + 1} / ${pageElements.length} หน้า)`,
+                        text: 'กรุณาอย่าปิดหน้าต่างนี้ ระบบกำลังจัดหน้าทีละห้อง...'
+                    });
+
+                    // พัก Event Loop สั้นๆ เพื่อให้หน้าจอไม่ค้างและอัปเดตตัวเลขความคืบหน้าได้
+                    await new Promise(resolve => setTimeout(resolve, 20));
+
+                    const pageEl = pageElements[i];
+                    const canvas = await window.html2canvas(pageEl, {
+                        scale: 2,
+                        useCORS: true,
+                        backgroundColor: '#ffffff',
+                        scrollX: 0,
+                        scrollY: 0,
+                        windowWidth: 794,
+                        logging: false
+                    });
+
+                    const imgData = canvas.toDataURL('image/jpeg', 0.92);
+                    let imgWidth = pageWidthMM;
+                    let imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+                    // ปรับสัดส่วนอัตโนมัติหากหน้านั้นสูงเกิน A4 เล็กน้อย
+                    if (imgHeight > pageHeightMM) {
+                        const scaleRatio = pageHeightMM / imgHeight;
+                        imgWidth = imgWidth * scaleRatio;
+                        imgHeight = pageHeightMM;
+                    }
+                    const xOffset = (pageWidthMM - imgWidth) / 2;
+
+                    if (i > 0) pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', xOffset, 0, imgWidth, imgHeight, undefined, 'FAST');
+
+                    // คืนหน่วยความจำ Canvas ทันทีหลังใช้งานแต่ละหน้า ป้องกันเมมโมรีเต็มบนมือถือ
+                    canvas.width = 0;
+                    canvas.height = 0;
+                }
+
+                const colorTag = user.value.role === 'admin'
+                    ? (adminFilterColor.value === 'all' ? 'AllColors' : adminFilterColor.value)
+                    : cleanStr(user.value.color);
+                pdf.save(`Chongkho_Shirts_${colorTag}_${new Date().toISOString().slice(0, 10)}.pdf`);
+
+                Swal.fire({
+                    icon: 'success',
+                    title: 'สร้างไฟล์ PDF สำเร็จ!',
+                    text: `ส่งออกเรียบร้อยแล้วจำนวน ${pageElements.length} หน้า`,
+                    timer: 1800,
+                    showConfirmButton: false
+                });
+            } catch (err) {
+                console.error('Export PDF Error:', err);
+                Swal.fire('ผิดพลาด', 'ไม่สามารถสร้างไฟล์ PDF ได้: ' + (err.message || 'เกิดข้อผิดพลาดไม่ทราบสาเหตุ'), 'error');
+            } finally {
+                isExportingPDF.value = false;
+            }
         };
 
         const getColorName = (c) => ({ blue: 'สีน้ำเงิน', green: 'สีเขียว', purple: 'สีม่วง', orange: 'สีแสด', admin: 'ส่วนกลาง' }[cleanStr(c)] || c);
@@ -1826,11 +1954,11 @@ createApp({
         return {
             token, user, isLoginMode, showPassword, currentTab,
             showAddMemberModal, showTransactionModal, showEditProfileModal, showProfileMenu, mustResetModal, showImportModal,
-            transactionMode, members, budgetList, userList,
+            transactionMode, isExportingPDF, exportTimestamp, members, budgetList, userList,
             levelFilter, adminFilterColor, departmentFilter, searchQuery,
             authForm, forcePwForm, memberForm, transactionForm, profileForm,
             levels, shirtSizes, uniqueDepartments, currentDepartmentOptions,
-            filteredMembers, groupedMembers, paidCount, receivedCount,
+            filteredMembers, groupedMembers, pdfRoomPages, currentExportScopeLabel, paidCount, receivedCount,
             canEditMembers, canDeleteMembers, canAccessBudget, canManageBudget,
             totalIncome, totalExpense,
             authAction, submitForcedPasswordChange, fetchData,
