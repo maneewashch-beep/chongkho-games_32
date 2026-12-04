@@ -8,10 +8,8 @@
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <!-- เปลี่ยนมาใช้ html2canvas + jsPDF โดยตรง เพื่อเรนเดอร์ทีละหน้า ป้องกันปัญหา Canvas เกินขนาดจนเป็นหน้าขาว -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <!-- SheetJS สำหรับอ่านไฟล์ Excel ทุกหน้า ทุกตาราง -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -64,12 +62,12 @@
         .badge-orange { background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; }
         .badge-admin { background: #1e293b; color: #ffffff; border: 1px solid #0f172a; }
 
-        /* สไตล์สำหรับสร้าง PDF ทีละหน้า (วางซ่อนไว้ด้านหลัง main-app-layer ที่พิกัด 0,0 เพื่อไม่ให้เกิดบั๊ก Scroll Offset) */
+        /* สไตล์สำหรับสร้าง PDF ทีละหน้า */
         #pdf-container {
             position: absolute;
             top: 0;
             left: 0;
-            width: 794px; /* ความกว้าง A4 ที่ 96 DPI */
+            width: 794px;
             z-index: 1;
             pointer-events: none;
             font-family: 'Sarabun', sans-serif;
@@ -80,7 +78,7 @@
             padding: 36px 42px;
             background: #ffffff;
             width: 794px;
-            min-height: 1122px; /* ความสูง A4 ที่ 96 DPI */
+            min-height: 1122px;
             box-sizing: border-box;
             position: relative;
         }
@@ -127,35 +125,40 @@
                 <div>
                     <div class="flex items-center gap-2">
                         <span class="font-heading font-bold text-base sm:text-xl text-slate-800">✿ ชงโคเกมส์</span>
-                        <span :class="getBadgeClass(user.role === 'admin' ? 'admin' : user.color)" class="px-2.5 py-0.5 rounded-full text-xs font-bold">
-                            {{ user.role === 'admin' ? 'ADMIN ส่วนกลาง' : getColorName(user.color) }}
+                        <span :class="getBadgeClass(isAdmin ? 'admin' : normalizedUserColor)" class="px-2.5 py-0.5 rounded-full text-xs font-bold">
+                            {{ isAdmin ? 'ADMIN ส่วนกลาง' : getColorName(normalizedUserColor) }}
                         </span>
                     </div>
                     <p class="text-[11px] sm:text-xs text-slate-500">ระบบบริหารจัดการกีฬาสี • วิทยาลัยเทคนิคพังงา</p>
                 </div>
             </div>
 
-            <div class="relative">
-                <button @click="showProfileMenu = !showProfileMenu" class="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 p-1.5 pr-3 rounded-full border border-slate-200 transition">
-                    <img :src="'https://ui-avatars.com/api/?name=' + encodeURIComponent(user.full_name || user.username) + '&background=6d28d9&color=fff'" class="h-8 w-8 rounded-full object-cover">
-                    <div class="text-left hidden sm:block">
-                        <div class="text-xs font-bold text-slate-800 leading-tight">{{ user.full_name || user.username }}</div>
-                        <div class="text-[10px] text-slate-500">{{ getRoleName(user.role) }}</div>
-                    </div>
-                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            <div class="flex items-center gap-2">
+                <button @click="fetchData(true)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-full text-xs font-bold border border-slate-200 transition" title="โหลดข้อมูลใหม่">
+                    🔄 <span class="hidden sm:inline">รีเฟรช</span>
                 </button>
+                <div class="relative">
+                    <button @click="showProfileMenu = !showProfileMenu" class="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 p-1.5 pr-3 rounded-full border border-slate-200 transition">
+                        <img :src="'https://ui-avatars.com/api/?name=' + encodeURIComponent(user.full_name || user.username || 'U') + '&background=6d28d9&color=fff'" class="h-8 w-8 rounded-full object-cover">
+                        <div class="text-left hidden sm:block">
+                            <div class="text-xs font-bold text-slate-800 leading-tight">{{ user.full_name || user.username }}</div>
+                            <div class="text-[10px] text-slate-500">{{ getRoleName(user.role) }}</div>
+                        </div>
+                        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
 
-                <div v-if="showProfileMenu" @click.away="showProfileMenu = false" class="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl py-2 z-50 border border-slate-100 animate-fade-in">
-                    <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70">
-                        <p class="text-sm font-bold text-slate-800 truncate">{{ user.full_name || user.username }}</p>
-                        <p class="text-xs text-slate-500 mt-0.5">{{ getRoleName(user.role) }} • {{ getColorName(user.color) }}</p>
+                    <div v-if="showProfileMenu" @click.away="showProfileMenu = false" class="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl py-2 z-50 border border-slate-100 animate-fade-in">
+                        <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70">
+                            <p class="text-sm font-bold text-slate-800 truncate">{{ user.full_name || user.username }}</p>
+                            <p class="text-xs text-slate-500 mt-0.5">{{ getRoleName(user.role) }} • {{ getColorName(normalizedUserColor) }}</p>
+                        </div>
+                        <button @click="openEditProfile" class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-purple-50 hover:text-purple-700 flex items-center gap-2 transition">
+                            <span>🔐</span> แก้ไขชื่อ / เปลี่ยนรหัสผ่าน
+                        </button>
+                        <button @click="confirmLogout" class="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 transition">
+                            <span>🚪</span> ออกจากระบบ
+                        </button>
                     </div>
-                    <button @click="openEditProfile" class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-purple-50 hover:text-purple-700 flex items-center gap-2 transition">
-                        <span>🔐</span> แก้ไขชื่อ / เปลี่ยนรหัสผ่าน
-                    </button>
-                    <button @click="confirmLogout" class="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 transition">
-                        <span>🚪</span> ออกจากระบบ
-                    </button>
                 </div>
             </div>
         </div>
@@ -238,12 +241,12 @@
                 <button v-if="canAccessBudget" @click="currentTab = 'budget'" :class="currentTab === 'budget' ? 'btn-chongkho shadow-sm' : 'text-slate-600 hover:bg-slate-100'" class="px-4 sm:px-6 py-2.5 rounded-xl font-heading font-semibold text-sm whitespace-nowrap transition flex-1 sm:flex-none">
                     💰 งบประมาณสี
                 </button>
-                <button v-if="user.role === 'admin'" @click="loadUsers" :class="currentTab === 'users' ? 'btn-chongkho shadow-sm' : 'text-slate-600 hover:bg-slate-100'" class="px-4 sm:px-6 py-2.5 rounded-xl font-heading font-semibold text-sm whitespace-nowrap transition flex-1 sm:flex-none">
+                <button v-if="isAdmin" @click="loadUsers" :class="currentTab === 'users' ? 'btn-chongkho shadow-sm' : 'text-slate-600 hover:bg-slate-100'" class="px-4 sm:px-6 py-2.5 rounded-xl font-heading font-semibold text-sm whitespace-nowrap transition flex-1 sm:flex-none">
                     👮 จัดการผู้ใช้ระบบ
                 </button>
             </div>
 
-            <div v-if="user.role === 'admin' && currentTab !== 'users'" class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+            <div v-if="isAdmin && currentTab !== 'users'" class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
                 <span class="text-xs font-bold text-slate-600 whitespace-nowrap">🎨 กรองสังกัดสี:</span>
                 <select v-model="adminFilterColor" class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-700 outline-none flex-1 md:flex-none">
                     <option value="all">แสดงทุกสีทั้งหมด</option>
@@ -287,7 +290,6 @@
                     </div>
 
                     <div class="flex flex-wrap gap-2 w-full lg:w-auto">
-                        <!-- ปุ่ม Import Excel -->
                         <input type="file" ref="excelInput" @change="handleExcelUpload" accept=".xlsx,.xls,.csv" class="hidden">
                         <button v-if="canEditMembers" @click="$refs.excelInput.click()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 flex-1 sm:flex-none transition">
                             📥 Import Excel
@@ -345,7 +347,7 @@
                                 <button v-if="canEditMembers" @click="confirmBulkPayObj(rooms, true)" class="text-xs font-bold text-emerald-700 bg-white hover:bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl transition">
                                     💰 จ่ายครบทั้งแผนก
                                 </button>
-                                <button v-if="user.role === 'admin'" @click="deleteDepartmentMembers(dept)" class="text-xs font-bold text-red-600 bg-white hover:bg-red-50 border border-red-200 px-3 py-1.5 rounded-xl transition">
+                                <button v-if="isAdmin" @click="deleteDepartmentMembers(dept)" class="text-xs font-bold text-red-600 bg-white hover:bg-red-50 border border-red-200 px-3 py-1.5 rounded-xl transition">
                                     🗑️ ลบทั้งแผนก
                                 </button>
                             </div>
@@ -431,6 +433,9 @@
                     <div class="text-3xl mb-2">📭</div>
                     <div class="font-bold text-slate-600">ยังไม่มีข้อมูลสมาชิกในหมวดหมู่นี้</div>
                     <div class="text-xs mt-1">สามารถกดปุ่ม "+ เพิ่มรายชื่อ" หรือ "📥 Import Excel" ด้านบนเพื่อนำเข้าข้อมูลได้ทันที</div>
+                    <div v-if="lastFetchError" class="mt-3 inline-block bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-xl text-xs">
+                        ⚠️ {{ lastFetchError }}
+                    </div>
                 </div>
             </div>
         </div>
@@ -490,7 +495,7 @@
         </div>
 
         <!-- ================= TAB 3: USERS (ADMIN ONLY) ================= -->
-        <div v-if="currentTab === 'users' && user.role === 'admin'" class="animate-fade-in">
+        <div v-if="currentTab === 'users' && isAdmin" class="animate-fade-in">
             <div class="glass-card p-5 sm:p-8 rounded-3xl">
                 <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-5">
                     <div>
@@ -550,11 +555,11 @@
             </div>
             <form @submit.prevent="submitForcedPasswordChange" class="space-y-3.5">
                 <div>
-                    <label class="text-xs font-bold text-slate-600 mb-1 block">รหัสผ่านเดิม (หากเพิ่งถูกรีเซ็ตให้ใส่ 1234)</label>
+                    <label class="text-xs font-bold text-slate-600 mb-1 block">รหัสผ่านเดิม (หากเพิ่งถูกรีเซ็ตให้ใส่ 1)</label>
                     <input v-model="forcePwForm.old_password" type="password" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none" required>
                 </div>
                 <div>
-                    <label class="text-xs font-bold text-slate-600 mb-1 block">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร และห้ามเป็น 1234)</label>
+                    <label class="text-xs font-bold text-slate-600 mb-1 block">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร และห้ามเป็น 1)</label>
                     <input v-model="forcePwForm.new_password" type="password" minlength="6" placeholder="ตั้งรหัสผ่านใหม่ 6 ตัวขึ้นไป" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-amber-300" required>
                 </div>
                 <div>
@@ -571,7 +576,6 @@
     <!-- ================= MODAL 2: IMPORT EXCEL PREVIEW & MAPPING ================= -->
     <div v-if="showImportModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 z-[70]">
         <div class="bg-white rounded-3xl w-full max-w-6xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-fade-in">
-            <!-- Header -->
             <div class="p-4 sm:p-6 bg-slate-900 text-white flex flex-wrap justify-between items-center gap-3">
                 <div>
                     <h3 class="text-lg sm:text-xl font-heading font-bold flex items-center gap-2">
@@ -582,7 +586,6 @@
                 <button @click="showImportModal = false" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
             </div>
 
-            <!-- แถบตั้งค่า Mapping และค่าเริ่มต้นสำหรับแถวที่ไม่มีคอลัมน์ -->
             <div class="p-4 bg-slate-50 border-b border-slate-200 space-y-3 text-xs">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="font-bold text-slate-700">📄 แผ่นงาน (Sheet) ที่พบในไฟล์:</span>
@@ -624,7 +627,6 @@
                 </div>
             </div>
 
-            <!-- ตาราง Preview แก้ไขได้ทุกช่อง -->
             <div class="flex-1 overflow-auto p-4">
                 <table class="w-full text-left border-collapse min-w-[900px] text-xs">
                     <thead class="bg-slate-100 text-slate-700 sticky top-0 z-10 shadow-sm">
@@ -688,14 +690,12 @@
                     </tbody>
                 </table>
 
-                <!-- แสดงคอลัมน์พิเศษอื่นๆ ที่ตรวจพบในไฟล์ Excel -->
                 <div v-if="extraExcelHeaders.length > 0" class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
                     <strong>🔍 คอลัมน์เพิ่มเติมที่ตรวจพบในไฟล์ Excel:</strong> {{ extraExcelHeaders.join(', ') }}
-                    <span class="text-amber-700 ml-1">(ระบบดึงข้อมูลหลักเข้าตารางด้านบนให้แล้ว และคุณสามารถกดปุ่ม "+ เพิ่มแถวว่าง" หรือแก้ไขทุกช่องได้ตามต้องการ)</span>
+                    <span class="text-amber-700 ml-1">(ระบบดึงข้อมูลหลักเข้าตารางด้านบนให้แล้ว และคุณสามารถกดปุ่ม "+ เพิ่มแถวข้อมูล" หรือแก้ไขทุกช่องได้ตามต้องการ)</span>
                 </div>
             </div>
 
-            <!-- Footer -->
             <div class="p-4 bg-slate-100 border-t border-slate-200 flex flex-wrap justify-between items-center gap-3">
                 <button @click="addBlankImportRow" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2 rounded-xl text-xs font-bold">
                     + เพิ่มแถวข้อมูล
@@ -717,7 +717,7 @@
         <div class="bg-white p-6 sm:p-8 rounded-3xl w-full max-w-md shadow-2xl animate-fade-in">
             <h3 class="text-xl font-heading font-bold mb-5 text-slate-800">{{ memberForm.id ? '✏️ แก้ไขข้อมูลสมาชิก' : '➕ เพิ่มสมาชิกใหม่' }}</h3>
             <form @submit.prevent="saveMember" class="space-y-3.5">
-                <div v-if="user.role === 'admin'">
+                <div v-if="isAdmin">
                     <label class="text-xs font-bold text-slate-500 block mb-1">สังกัดสี</label>
                     <select v-model="memberForm.target_color" @change="onMemberFormColorChange" class="w-full bg-slate-50 p-3 rounded-xl border border-slate-200 text-sm font-bold outline-none">
                         <option value="blue">🟦 สีน้ำเงิน</option>
@@ -811,7 +811,7 @@
                 {{ transactionMode === 'edit' ? '✏️ แก้ไขรายการงบประมาณ' : (transactionMode === 'set_balance' ? '💰 ตั้งงบประมาณเริ่มต้น' : '➕ บันทึกรายการงบประมาณ') }}
             </h3>
             <form @submit.prevent="saveTransaction" class="space-y-4">
-                <div v-if="user.role === 'admin' && transactionMode !== 'edit'">
+                <div v-if="isAdmin && transactionMode !== 'edit'">
                     <label class="text-xs font-bold text-slate-500 block mb-1">สังกัดสี</label>
                     <select v-model="transactionForm.color" class="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm font-bold">
                         <option value="blue">🟦 สีน้ำเงิน</option>
@@ -849,9 +849,8 @@
         </div>
     </div>
 
-    <!-- ================= PDF TEMPLATE (เรนเดอร์เฉพาะตอนกด Export และแบ่งหน้าอัตโนมัติป้องกันหน้าขาว) ================= -->
+    <!-- ================= PDF TEMPLATE ================= -->
     <div id="pdf-container" v-if="isExportingPDF">
-        <!-- วนลูปแต่ละหน้าที่ถูกแบ่งขนาดพอดี A4 แล้ว (ไม่เกิน 25 คน/หน้า) -->
         <div v-for="(page, pIdx) in pdfRoomPages" :key="'pdf-p-' + pIdx" class="pdf-page">
             <div class="pdf-header">
                 <div style="font-size: 16px; font-weight: bold;">ใบเช็กรายชื่อและสำรวจไซต์เสื้อกีฬาสี "ชงโคเกมส์" วิทยาลัยเทคนิคพังงา</div>
@@ -889,7 +888,6 @@
                 </tbody>
             </table>
 
-            <!-- แสดงกล่องสรุปยอดประจำห้องในหน้าสุดท้ายของห้องนั้นๆ -->
             <div v-if="page.isLastSubPage" class="pdf-size-box">
                 <div style="font-weight: bold; margin-bottom: 4px;">
                     📊 สรุปยอดไซต์เสื้อ ({{ page.deptName }} - {{ page.roomName }}) รวมทั้งสิ้น {{ page.allRoomMembers.length }} ตัว:
@@ -905,7 +903,6 @@
             </div>
         </div>
 
-        <!-- หน้าสุดท้าย: สรุปยอดรวมทุกไซต์ของทุกห้องที่ส่งออก -->
         <div class="pdf-page">
             <div class="pdf-header">
                 <div style="font-size: 18px; font-weight: bold;">ใบสรุปยอดรวมจำนวนเสื้อกีฬาสี "ชงโคเกมส์"</div>
@@ -947,7 +944,7 @@
 <script>
 const { createApp, ref, computed, onMounted, nextTick } = Vue;
 
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz7ePZAndOyyT0DVE95ATJaZt_t7EBfGGhMMw88x0NUU93vWe3mwvI3G7wVvTHA72Rc/exec';
+const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzCkq0Fp-2YhXn904owXdivdbGOwxLsTaQ-Gn3ib5i1hx3X_c765ZnqJvKELdLM9vpy/exec';
 
 createApp({
     setup() {
@@ -956,6 +953,7 @@ createApp({
         const isLoginMode = ref(true);
         const showPassword = ref(false);
         const currentTab = ref('members');
+        const lastFetchError = ref('');
 
         // Modals & Export State
         const showAddMemberModal = ref(false);
@@ -1011,6 +1009,14 @@ createApp({
             'สีแสด': 'orange', 'แสด': 'orange', 'ส้ม': 'orange', 'สีส้ม': 'orange', 'orange': 'orange'
         };
 
+        const cleanStr = (str) => (str || '').toString().toLowerCase().trim();
+
+        // แปลงชื่อสีให้เป็นมาตรฐานเดียวกันทั้งระบบ (รองรับไทย/อังกฤษ/ช่องว่าง)
+        const normalizeColor = (c) => {
+            const s = cleanStr(c);
+            return colorMap[s] || s;
+        };
+
         const sanitizeInput = (val) => {
             if (val === null || val === undefined) return '';
             let s = String(val).trim();
@@ -1018,18 +1024,16 @@ createApp({
             return s.replace(/[<>]/g, '');
         };
 
-        const cleanStr = (str) => (str || '').toString().toLowerCase().trim();
-
         const getDeptColor = (deptName) => {
-            if (!deptName) return user.value.color || 'blue';
+            if (!deptName) return normalizedUserColor.value || 'blue';
             const d = deptName.trim();
             for (const [col, list] of Object.entries(departments)) {
                 if (list.includes(d) && d !== 'คณะครู/บุคลากร') return col;
             }
-            return user.value.color || 'blue';
+            return normalizedUserColor.value || 'blue';
         };
 
-        const getDeptsByColor = (col) => departments[col] || departments.blue;
+        const getDeptsByColor = (col) => departments[normalizeColor(col)] || departments.blue;
 
         const normalizeLevel = (input) => {
             if (!input) return 'ปวช. 1';
@@ -1051,7 +1055,12 @@ createApp({
                     headers: { "Content-Type": "text/plain" },
                     timeout: 30000
                 });
-                const res = response.data;
+                let res = response.data;
+                if (typeof res === 'string') {
+                    try { res = JSON.parse(res); } catch (e) {
+                        return { status: 'error', message: 'รูปแบบข้อมูลตอบกลับจากเซิร์ฟเวอร์ไม่ถูกต้อง (กรุณาตรวจสอบสิทธิ์ Deploy ของ Apps Script)' };
+                    }
+                }
                 if (res && res.code === 401) {
                     logout();
                     Swal.fire('หมดเวลาเข้าสู่ระบบ', 'เซสชันของคุณหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง', 'warning');
@@ -1071,18 +1080,25 @@ createApp({
 
             if (res && res.status === 'success') {
                 if (isLoginMode.value) {
+                    const normalizedUser = {
+                        ...res.user,
+                        role: cleanStr(res.user.role),
+                        color: normalizeColor(res.user.color)
+                    };
                     token.value = res.token;
-                    user.value = res.user;
+                    user.value = normalizedUser;
                     localStorage.setItem('ck_token', res.token);
-                    localStorage.setItem('ck_user', JSON.stringify(res.user));
+                    localStorage.setItem('ck_user', JSON.stringify(normalizedUser));
 
-                    if (res.must_reset || authForm.value.password === '1234') {
+                    if (res.must_reset || authForm.value.password === '1' || authForm.value.password === '1234') {
                         Swal.close();
                         forcePwForm.value = { old_password: authForm.value.password, new_password: '', confirm_password: '' };
                         mustResetModal.value = true;
                     } else {
                         await fetchData(true);
-                        Swal.fire({ icon: 'success', title: 'เข้าสู่ระบบสำเร็จ', timer: 1000, showConfirmButton: false });
+                        if (!lastFetchError.value) {
+                            Swal.fire({ icon: 'success', title: 'เข้าสู่ระบบสำเร็จ', timer: 1000, showConfirmButton: false });
+                        }
                     }
                 } else {
                     Swal.fire('ส่งคำขอลงทะเบียนสำเร็จ', 'กรุณารอแอดมินอนุมัติบัญชีของคุณก่อนเข้าใช้งาน', 'success');
@@ -1121,6 +1137,7 @@ createApp({
         // ================= ASYNC FAST FETCH =================
         const fetchData = async (showLoading = false) => {
             if (!token.value) return;
+            lastFetchError.value = '';
             if (showLoading) Swal.fire({ title: 'กำลังโหลดข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
             try {
@@ -1128,8 +1145,7 @@ createApp({
                 if (Array.isArray(resM)) {
                     members.value = resM.map(m => {
                         const dept = (m.department || '').trim();
-                        let col = cleanStr(m.color);
-                        if (colorMap[col]) col = colorMap[col];
+                        let col = normalizeColor(m.color);
                         if (!col || !departments[col]) col = getDeptColor(dept);
                         return {
                             ...m,
@@ -1142,6 +1158,12 @@ createApp({
                             is_received: m.is_received === true || String(m.is_received).toLowerCase() === 'true'
                         };
                     });
+                    if (showLoading) Swal.close();
+                } else if (resM) {
+                    lastFetchError.value = resM.message || 'ไม่สามารถดึงข้อมูลรายชื่อได้';
+                    if (showLoading) Swal.fire('โหลดข้อมูลไม่สำเร็จ', lastFetchError.value, 'error');
+                } else if (showLoading) {
+                    Swal.close();
                 }
 
                 if (canAccessBudget.value) {
@@ -1151,24 +1173,27 @@ createApp({
                 }
             } catch (err) {
                 console.error("Fetch error:", err);
-            } finally {
-                if (showLoading) Swal.close();
+                lastFetchError.value = 'เกิดข้อผิดพลาดในการโหลดข้อมูล';
+                if (showLoading) Swal.fire('ผิดพลาด', lastFetchError.value, 'error');
             }
         };
 
         const currentUserRole = computed(() => cleanStr(user.value.role));
+        const isAdmin = computed(() => currentUserRole.value === 'admin');
+        const normalizedUserColor = computed(() => normalizeColor(user.value.color));
+
         const canEditMembers = computed(() => ['admin', 'president', 'vice', 'staff'].includes(currentUserRole.value));
         const canDeleteMembers = computed(() => ['admin', 'president', 'vice'].includes(currentUserRole.value));
         const canAccessBudget = computed(() => ['admin', 'treasurer', 'president', 'vice'].includes(currentUserRole.value));
         const canManageBudget = computed(() => ['admin', 'treasurer'].includes(currentUserRole.value));
 
         const currentDepartmentOptions = computed(() => {
-            const col = user.value.role === 'admin' ? memberForm.value.target_color : user.value.color;
-            return getDeptsByColor(cleanStr(col));
+            const col = isAdmin.value ? memberForm.value.target_color : normalizedUserColor.value;
+            return getDeptsByColor(col);
         });
 
         const uniqueDepartments = computed(() => {
-            const baseList = user.value.role === 'admin' && adminFilterColor.value !== 'all'
+            const baseList = isAdmin.value && adminFilterColor.value !== 'all'
                 ? members.value.filter(m => m.color === adminFilterColor.value)
                 : members.value;
             return [...new Set(baseList.map(m => m.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
@@ -1184,10 +1209,12 @@ createApp({
         const filteredMembers = computed(() => {
             let list = members.value;
 
-            if (user.value.role === 'admin' && adminFilterColor.value !== 'all') {
-                list = list.filter(m => m.color === adminFilterColor.value);
-            } else if (user.value.role !== 'admin') {
-                list = list.filter(m => m.color === cleanStr(user.value.color));
+            if (isAdmin.value) {
+                if (adminFilterColor.value !== 'all') {
+                    list = list.filter(m => m.color === adminFilterColor.value);
+                }
+            } else if (normalizedUserColor.value) {
+                list = list.filter(m => m.color === normalizedUserColor.value);
             }
 
             if (levelFilter.value !== 'all') {
@@ -1228,7 +1255,6 @@ createApp({
             return groups;
         });
 
-        // แบ่งข้อมูลแต่ละห้องออกเป็นหน้าย่อย (สูงสุด 25 คนต่อหน้า) เพื่อป้องกันการล้นหน้า A4 และป้องกันปัญหา Canvas เกินขนาด
         const pdfRoomPages = computed(() => {
             const MAX_ROWS_PER_PAGE = 25;
             const pages = [];
@@ -1257,10 +1283,10 @@ createApp({
         });
 
         const currentExportScopeLabel = computed(() => {
-            if (user.value.role === 'admin') {
+            if (isAdmin.value) {
                 return adminFilterColor.value === 'all' ? 'รวมทุกคณะสี' : `สังกัด${getColorName(adminFilterColor.value)}`;
             }
-            return `สังกัด${getColorName(user.value.color)}`;
+            return `สังกัด${getColorName(normalizedUserColor.value)}`;
         });
 
         const paidCount = computed(() => filteredMembers.value.filter(m => m.is_paid).length);
@@ -1273,7 +1299,7 @@ createApp({
         const importRows = ref([]);
         const extraExcelHeaders = ref([]);
         const importDefaults = ref({
-            color: user.value.role === 'admin' ? 'blue' : (user.value.color || 'blue'),
+            color: isAdmin.value ? 'blue' : (normalizedUserColor.value || 'blue'),
             department: 'ช่างก่อสร้าง',
             level: 'ปวช. 1',
             room: '1'
@@ -1401,7 +1427,7 @@ createApp({
                         _sheet: sheetName,
                         student_id: sid,
                         name: sanitizeInput(fullName),
-                        color: user.value.role === 'admin' ? col : cleanStr(user.value.color),
+                        color: isAdmin.value ? col : normalizedUserColor.value,
                         department: dept,
                         level: level || importDefaults.value.level,
                         room: room || importDefaults.value.room,
@@ -1420,7 +1446,7 @@ createApp({
             const file = e.target.files[0];
             if (!file) return;
 
-            const defaultCol = user.value.role === 'admin' ? 'blue' : cleanStr(user.value.color);
+            const defaultCol = isAdmin.value ? 'blue' : (normalizedUserColor.value || 'blue');
             importDefaults.value.color = defaultCol;
             importDefaults.value.department = getDeptsByColor(defaultCol)[0];
 
@@ -1534,9 +1560,9 @@ createApp({
         };
 
         const openAddMember = () => {
-            const defaultColor = user.value.role === 'admin'
+            const defaultColor = isAdmin.value
                 ? (adminFilterColor.value !== 'all' ? adminFilterColor.value : 'blue')
-                : cleanStr(user.value.color);
+                : (normalizedUserColor.value || 'blue');
             const firstDept = getDeptsByColor(defaultColor)[0];
             memberForm.value = {
                 id: null, name: '', student_id: '', level: 'ปวช. 1', room: '1',
@@ -1549,7 +1575,7 @@ createApp({
         const openEditMember = (m) => {
             memberForm.value = {
                 ...m,
-                target_color: m.color,
+                target_color: normalizeColor(m.color),
                 level: normalizeLevel(m.level),
                 is_paid: !!m.is_paid,
                 is_received: !!m.is_received
@@ -1563,7 +1589,7 @@ createApp({
                 ...memberForm.value,
                 name: sanitizeInput(memberForm.value.name),
                 student_id: sanitizeInput(memberForm.value.student_id),
-                color: user.value.role === 'admin' ? memberForm.value.target_color : cleanStr(user.value.color)
+                color: isAdmin.value ? memberForm.value.target_color : normalizedUserColor.value
             };
             const res = await callSheet('saveMember', payload);
             if (res && res.status === 'success') {
@@ -1664,7 +1690,7 @@ createApp({
 
         const openTransactionModal = (mode, data = null) => {
             transactionMode.value = mode;
-            const defaultCol = user.value.role === 'admin' ? 'blue' : cleanStr(user.value.color);
+            const defaultCol = isAdmin.value ? 'blue' : (normalizedUserColor.value || 'blue');
             transactionForm.value = { id: null, description: '', amount: '', type: 'expense', color: defaultCol, confirm_password: '' };
             if (mode === 'edit' && data) {
                 transactionForm.value = { ...data, confirm_password: '' };
@@ -1726,10 +1752,10 @@ createApp({
         const resetPasswordToDefault = async (u) => {
             const confirm = await Swal.fire({
                 title: `รีเซ็ตรหัสผ่านของ "${u.username}"?`,
-                html: 'รหัสผ่านจะถูกรีเซ็ตกลับเป็นค่าเริ่มต้นคือ <b class="text-rose-600 text-lg">1234</b>',
+                html: 'รหัสผ่านจะถูกรีเซ็ตกลับเป็นค่าเริ่มต้นคือ <b class="text-rose-600 text-lg">1</b>',
                 icon: 'warning',
                 showCancelButton: true,
-                confirmButtonText: 'ยืนยันรีเซ็ตเป็น 1234',
+                confirmButtonText: 'ยืนยันรีเซ็ตเป็น 1',
                 cancelButtonText: 'ยกเลิก'
             });
             if (!confirm.isConfirmed) return;
@@ -1737,7 +1763,7 @@ createApp({
             Swal.fire({ title: 'กำลังรีเซ็ตรหัสผ่าน...', didOpen: () => Swal.showLoading() });
             const res = await callSheet('adminResetPassword', { id: u.id });
             if (res && res.status === 'success') {
-                Swal.fire('รีเซ็ตสำเร็จ!', `รหัสผ่านของ ${u.username} ถูกรีเซ็ตเป็น "1234" เรียบร้อยแล้ว`, 'success');
+                Swal.fire('รีเซ็ตสำเร็จ!', `รหัสผ่านของ ${u.username} ถูกรีเซ็ตเป็น "1" เรียบร้อยแล้ว`, 'success');
             } else {
                 Swal.fire('ผิดพลาด', res ? res.message : 'ไม่สามารถรีเซ็ตได้', 'error');
             }
@@ -1835,7 +1861,7 @@ createApp({
             Swal.fire({ title: '📊 สรุปยอดไซต์เสื้อแยกตามแผนกและห้อง', html, width: '850px', confirmButtonText: 'ปิดหน้าต่าง' });
         };
 
-        // ================= PAGE-BY-PAGE PDF EXPORT (แก้ปัญหาหน้าขาวสำหรับคณะสีที่มีหลายหน้า) =================
+        // ================= PAGE-BY-PAGE PDF EXPORT =================
         const exportPDF = async () => {
             if (filteredMembers.value.length === 0) {
                 Swal.fire('ไม่มีข้อมูล', 'ไม่พบรายชื่อสมาชิกสำหรับสร้างไฟล์ PDF', 'warning');
@@ -1857,7 +1883,6 @@ createApp({
             });
 
             try {
-                // รอให้ Vue เรนเดอร์ DOM ของ #pdf-container และฟอนต์ไทยพร้อมใช้งาน
                 await nextTick();
                 if (document.fonts && document.fonts.ready) {
                     await document.fonts.ready;
@@ -1881,14 +1906,12 @@ createApp({
                 const pageWidthMM = 210;
                 const pageHeightMM = 297;
 
-                // เรนเดอร์ทีละหน้าเพื่อไม่ให้ขนาด Canvas เกินขีดจำกัดของเบราว์เซอร์ (ต้นเหตุหน้าสีขาว)
                 for (let i = 0; i < pageElements.length; i++) {
                     Swal.update({
                         title: `กำลังสร้างไฟล์ PDF (${i + 1} / ${pageElements.length} หน้า)`,
                         text: 'กรุณาอย่าปิดหน้าต่างนี้ ระบบกำลังจัดหน้าทีละห้อง...'
                     });
 
-                    // พัก Event Loop สั้นๆ เพื่อให้หน้าจอไม่ค้างและอัปเดตตัวเลขความคืบหน้าได้
                     await new Promise(resolve => setTimeout(resolve, 20));
 
                     const pageEl = pageElements[i];
@@ -1906,7 +1929,6 @@ createApp({
                     let imgWidth = pageWidthMM;
                     let imgHeight = (canvas.height * imgWidth) / canvas.width;
 
-                    // ปรับสัดส่วนอัตโนมัติหากหน้านั้นสูงเกิน A4 เล็กน้อย
                     if (imgHeight > pageHeightMM) {
                         const scaleRatio = pageHeightMM / imgHeight;
                         imgWidth = imgWidth * scaleRatio;
@@ -1917,14 +1939,13 @@ createApp({
                     if (i > 0) pdf.addPage();
                     pdf.addImage(imgData, 'JPEG', xOffset, 0, imgWidth, imgHeight, undefined, 'FAST');
 
-                    // คืนหน่วยความจำ Canvas ทันทีหลังใช้งานแต่ละหน้า ป้องกันเมมโมรีเต็มบนมือถือ
                     canvas.width = 0;
                     canvas.height = 0;
                 }
 
-                const colorTag = user.value.role === 'admin'
+                const colorTag = isAdmin.value
                     ? (adminFilterColor.value === 'all' ? 'AllColors' : adminFilterColor.value)
-                    : cleanStr(user.value.color);
+                    : normalizedUserColor.value;
                 pdf.save(`Chongkho_Shirts_${colorTag}_${new Date().toISOString().slice(0, 10)}.pdf`);
 
                 Swal.fire({
@@ -1942,9 +1963,9 @@ createApp({
             }
         };
 
-        const getColorName = (c) => ({ blue: 'สีน้ำเงิน', green: 'สีเขียว', purple: 'สีม่วง', orange: 'สีแสด', admin: 'ส่วนกลาง' }[cleanStr(c)] || c);
+        const getColorName = (c) => ({ blue: 'สีน้ำเงิน', green: 'สีเขียว', purple: 'สีม่วง', orange: 'สีแสด', admin: 'ส่วนกลาง' }[normalizeColor(c)] || c);
         const getRoleName = (r) => ({ president: 'ประธานสี', vice: 'รองประธานสี', treasurer: 'เหรัญญิก', staff: 'Staff', admin: 'ผู้ดูแลระบบ (Admin)' }[cleanStr(r)] || r);
-        const getBadgeClass = (c) => ({ blue: 'badge-blue', green: 'badge-green', purple: 'badge-purple', orange: 'badge-orange', admin: 'badge-admin' }[cleanStr(c)] || 'badge-purple');
+        const getBadgeClass = (c) => ({ blue: 'badge-blue', green: 'badge-green', purple: 'badge-purple', orange: 'badge-orange', admin: 'badge-admin' }[normalizeColor(c)] || 'badge-purple');
         const formatCurrency = (val) => new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(val || 0);
 
         onMounted(() => {
@@ -1952,7 +1973,7 @@ createApp({
         });
 
         return {
-            token, user, isLoginMode, showPassword, currentTab,
+            token, user, isAdmin, normalizedUserColor, isLoginMode, showPassword, currentTab, lastFetchError,
             showAddMemberModal, showTransactionModal, showEditProfileModal, showProfileMenu, mustResetModal, showImportModal,
             transactionMode, isExportingPDF, exportTimestamp, members, budgetList, userList,
             levelFilter, adminFilterColor, departmentFilter, searchQuery,
