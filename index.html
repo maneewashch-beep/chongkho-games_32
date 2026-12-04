@@ -52,8 +52,8 @@
         }
         .btn-chongkho:disabled { opacity: 0.6; cursor: not-allowed; }
         .scrollbar-hide::-webkit-scrollbar { display: none; }
-        .animate-fade-in { animation: fadeIn 0.25s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
         /* Badge สังกัดสี */
         .badge-blue { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
@@ -134,7 +134,10 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <button @click="fetchData(true)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-full text-xs font-bold border border-slate-200 transition" title="โหลดข้อมูลใหม่">
+                <span v-if="isSyncing" class="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-full animate-pulse">
+                    ⏳ กำลังซิงก์...
+                </span>
+                <button @click="fetchData(true)" :disabled="isSyncing" class="bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 px-3 py-2 rounded-full text-xs font-bold border border-slate-200 transition" title="โหลดข้อมูลใหม่">
                     🔄 <span class="hidden sm:inline">รีเฟรช</span>
                 </button>
                 <div class="relative">
@@ -225,6 +228,12 @@
                 <button type="submit" class="w-full btn-chongkho font-heading font-bold py-3.5 rounded-xl shadow-md text-sm mt-2">
                     {{ isLoginMode ? '🔐 เข้าสู่ระบบ' : '📝 ส่งคำขอลงทะเบียน' }}
                 </button>
+
+                <div class="text-center pt-2">
+                    <button type="button" @click="isLoginMode = !isLoginMode" class="text-xs font-bold text-purple-700 hover:underline">
+                        {{ isLoginMode ? 'ยังไม่มีบัญชี? ลงทะเบียนเจ้าหน้าที่คณะสี' : 'มีบัญชีอยู่แล้ว? กลับไปหน้าเข้าสู่ระบบ' }}
+                    </button>
+                </div>
             </form>
         </div>
     </div>
@@ -354,20 +363,20 @@
                         </div>
 
                         <!-- วนลูปแต่ละห้องในแผนก -->
-                        <div v-for="(roomMembers, roomKey) in rooms" :key="roomKey" class="mb-5 last:mb-0">
+                        <div v-for="(roomData, roomKey) in rooms" :key="roomKey" class="mb-5 last:mb-0">
                             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                                 <div class="flex items-center gap-2 bg-white px-3.5 py-1.5 rounded-full border border-slate-200 shadow-sm">
                                     <span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
                                     <span class="font-heading font-bold text-xs sm:text-sm text-slate-700">{{ roomKey }}</span>
-                                    <span class="text-xs text-slate-500">({{ roomMembers.length }} คน)</span>
+                                    <span class="text-xs text-slate-500">({{ roomData.list.length }} คน)</span>
                                 </div>
 
-                                <!-- สรุปไซต์เสื้อประจำห้องแบบย่อ -->
+                                <!-- สรุปไซต์เสื้อประจำห้องแบบย่อ (คำนวณไว้ล่วงหน้า ไม่คำนวณซ้ำตอนเรนเดอร์) -->
                                 <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                    <span v-for="(cnt, sz) in getRoomSizeSummary(roomMembers)" :key="sz" class="bg-white border border-slate-200 px-2 py-0.5 rounded-md font-mono font-bold text-slate-700">
+                                    <span v-for="(cnt, sz) in roomData.sizeSummary" :key="sz" class="bg-white border border-slate-200 px-2 py-0.5 rounded-md font-mono font-bold text-slate-700">
                                         {{ sz }}:{{ cnt }}
                                     </span>
-                                    <button v-if="canEditMembers" @click="confirmBulkPay(roomMembers, true)" class="ml-1 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 rounded-md font-bold transition">
+                                    <button v-if="canEditMembers" @click="confirmBulkPay(roomData.list, true)" class="ml-1 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 rounded-md font-bold transition">
                                         ✓ จ่ายครบห้องนี้
                                     </button>
                                 </div>
@@ -387,7 +396,7 @@
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100 text-xs sm:text-sm">
-                                        <tr v-for="(m, idx) in roomMembers" :key="m.id" class="hover:bg-purple-50/40 transition">
+                                        <tr v-for="(m, idx) in getVisibleRoomMembers(dept + '_' + roomKey, roomData.list)" :key="m.id" class="hover:bg-purple-50/40 transition">
                                             <td class="p-2.5 text-center font-mono text-slate-400">{{ idx + 1 }}</td>
                                             <td class="p-2.5 font-mono text-slate-700">
                                                 <template v-if="m.student_id && String(m.student_id).length >= 3">
@@ -425,13 +434,19 @@
                                         </tr>
                                     </tbody>
                                 </table>
+                                <!-- ปุ่มแสดงทั้งหมดเมื่อห้องนั้นมีเกิน 50 คน (ช่วยให้หน้าเว็บเปิดลื่นไม่ค้าง) -->
+                                <div v-if="roomData.list.length > 50 && !expandedRooms[dept + '_' + roomKey]" class="p-2.5 bg-slate-50 border-t border-slate-200 text-center">
+                                    <button @click="expandedRooms[dept + '_' + roomKey] = true" class="text-xs font-bold text-purple-700 hover:underline">
+                                        แสดงรายชื่อทั้งหมดในห้องนี้ (อีก {{ roomData.list.length - 50 }} คน) ▼
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
                 <div v-else class="p-12 text-center text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                    <div class="text-3xl mb-2">📭</div>
-                    <div class="font-bold text-slate-600">ยังไม่มีข้อมูลสมาชิกในหมวดหมู่นี้</div>
+                    <div class="text-3xl mb-2">{{ isSyncing ? '⏳' : '📭' }}</div>
+                    <div class="font-bold text-slate-600">{{ isSyncing ? 'กำลังดึงข้อมูลจากฐานข้อมูล...' : 'ยังไม่มีข้อมูลสมาชิกในหมวดหมู่นี้' }}</div>
                     <div class="text-xs mt-1">สามารถกดปุ่ม "+ เพิ่มรายชื่อ" หรือ "📥 Import Excel" ด้านบนเพื่อนำเข้าข้อมูลได้ทันที</div>
                     <div v-if="lastFetchError" class="mt-3 inline-block bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-xl text-xs">
                         ⚠️ {{ lastFetchError }}
@@ -543,7 +558,7 @@
         </div>
 
     </div>
-    </div> <!-- จบ main-app-layer -->
+    </div>
 
     <!-- ================= MODAL 1: บังคับเปลี่ยนรหัสผ่านเมื่อรหัสเป็น "1" (must_reset) ================= -->
     <div v-if="mustResetModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4 z-[80]">
@@ -581,7 +596,7 @@
                     <h3 class="text-lg sm:text-xl font-heading font-bold flex items-center gap-2">
                         📥 นำเข้าและตรวจสอบข้อมูลจากไฟล์ Excel ({{ importRows.length }} รายการ)
                     </h3>
-                    <p class="text-xs text-slate-300 mt-0.5">อ่านข้อมูลครบทุกหน้า (Sheets) และทุกตาราง • คุณสามารถแก้ไขข้อมูลในตารางด้านล่างได้โดยตรงก่อนกดบันทึก</p>
+                    <p class="text-xs text-slate-300 mt-0.5">อ่านข้อมูลครบทุกหน้า (Sheets) และทุกตาราง • บันทึกรวดเดียวเสร็จภายในไม่กี่วินาที</p>
                 </div>
                 <button @click="showImportModal = false" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
             </div>
@@ -620,7 +635,7 @@
                     <div>
                         <label class="font-bold text-slate-600 block mb-1">ค่าเริ่มต้นห้อง</label>
                         <select v-model="importDefaults.room" @change="applyImportDefaults" class="w-full p-2 bg-white border border-slate-200 rounded-lg">
-                            <option v-for="n in 10" :key="n" :value="String(n)">ห้อง {{ n }}</option>
+                            <option v-for="n in 6" :key="n" :value="String(n)">ห้อง {{ n }}</option>
                             <option value="-">-</option>
                         </select>
                     </div>
@@ -692,7 +707,6 @@
 
                 <div v-if="extraExcelHeaders.length > 0" class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
                     <strong>🔍 คอลัมน์เพิ่มเติมที่ตรวจพบในไฟล์ Excel:</strong> {{ extraExcelHeaders.join(', ') }}
-                    <span class="text-amber-700 ml-1">(ระบบดึงข้อมูลหลักเข้าตารางด้านบนให้แล้ว และคุณสามารถกดปุ่ม "+ เพิ่มแถวข้อมูล" หรือแก้ไขทุกช่องได้ตามต้องการ)</span>
                 </div>
             </div>
 
@@ -751,7 +765,7 @@
                     <div>
                         <label class="text-xs font-bold text-slate-500 block mb-1">ห้อง</label>
                         <select v-model="memberForm.room" class="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs sm:text-sm outline-none">
-                            <option v-for="n in 10" :key="n" :value="String(n)">{{ n }}</option>
+                            <option v-for="n in 6" :key="n" :value="String(n)">{{ n }}</option>
                             <option value="-">-</option>
                         </select>
                     </div>
@@ -893,8 +907,8 @@
                     📊 สรุปยอดไซต์เสื้อ ({{ page.deptName }} - {{ page.roomName }}) รวมทั้งสิ้น {{ page.allRoomMembers.length }} ตัว:
                 </div>
                 <div style="display: flex; flex-wrap: wrap; gap: 10px;">
-                    <span v-for="sz in shirtSizes" :key="sz" v-show="getRoomSizeSummary(page.allRoomMembers)[sz]">
-                        <strong>ไซต์ {{ sz }}:</strong> {{ getRoomSizeSummary(page.allRoomMembers)[sz] }} ตัว
+                    <span v-for="sz in shirtSizes" :key="sz" v-show="page.sizeSummary[sz]">
+                        <strong>ไซต์ {{ sz }}:</strong> {{ page.sizeSummary[sz] }} ตัว
                     </span>
                 </div>
                 <div style="margin-top: 4px; font-size: 11px; color: #334155;">
@@ -944,7 +958,7 @@
 <script>
 const { createApp, ref, computed, onMounted, nextTick } = Vue;
 
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzCkq0Fp-2YhXn904owXdivdbGOwxLsTaQ-Gn3ib5i1hx3X_c765ZnqJvKELdLM9vpy/exec';
+const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyqdeS_nM9iUbrI3pi8-hrHyPttG0DbWR7DXP0IeKCt7XGmMZEUVyGm9KKhs5eiXvE/exec';
 
 createApp({
     setup() {
@@ -954,6 +968,8 @@ createApp({
         const showPassword = ref(false);
         const currentTab = ref('members');
         const lastFetchError = ref('');
+        const isSyncing = ref(false);
+        const expandedRooms = ref({});
 
         // Modals & Export State
         const showAddMemberModal = ref(false);
@@ -1010,8 +1026,6 @@ createApp({
         };
 
         const cleanStr = (str) => (str || '').toString().toLowerCase().trim();
-
-        // แปลงชื่อสีให้เป็นมาตรฐานเดียวกันทั้งระบบ (รองรับไทย/อังกฤษ/ช่องว่าง)
         const normalizeColor = (c) => {
             const s = cleanStr(c);
             return colorMap[s] || s;
@@ -1047,6 +1061,24 @@ createApp({
             return input;
         };
 
+        const normalizeMembersList = (rawList) => {
+            return rawList.map(m => {
+                const dept = (m.department || '').trim();
+                let col = normalizeColor(m.color);
+                if (!col || !departments[col]) col = getDeptColor(dept);
+                return {
+                    ...m,
+                    department: dept,
+                    color: col,
+                    level: normalizeLevel(m.level),
+                    room: m.room ? String(m.room).trim() : '-',
+                    shirt_size: (m.shirt_size || 'M').toString().toUpperCase().trim(),
+                    is_paid: m.is_paid === true || String(m.is_paid).toLowerCase() === 'true',
+                    is_received: m.is_received === true || String(m.is_received).toLowerCase() === 'true'
+                };
+            });
+        };
+
         // ================= OPTIMIZED API CALL =================
         const callSheet = async (action, payload = {}) => {
             try {
@@ -1058,7 +1090,7 @@ createApp({
                 let res = response.data;
                 if (typeof res === 'string') {
                     try { res = JSON.parse(res); } catch (e) {
-                        return { status: 'error', message: 'รูปแบบข้อมูลตอบกลับจากเซิร์ฟเวอร์ไม่ถูกต้อง (กรุณาตรวจสอบสิทธิ์ Deploy ของ Apps Script)' };
+                        return { status: 'error', message: 'รูปแบบข้อมูลตอบกลับจากเซิร์ฟเวอร์ไม่ถูกต้อง' };
                     }
                 }
                 if (res && res.code === 401) {
@@ -1095,10 +1127,9 @@ createApp({
                         forcePwForm.value = { old_password: authForm.value.password, new_password: '', confirm_password: '' };
                         mustResetModal.value = true;
                     } else {
-                        await fetchData(true);
-                        if (!lastFetchError.value) {
-                            Swal.fire({ icon: 'success', title: 'เข้าสู่ระบบสำเร็จ', timer: 1000, showConfirmButton: false });
-                        }
+                        Swal.close();
+                        fetchData(false);
+                        Swal.fire({ icon: 'success', title: 'เข้าสู่ระบบสำเร็จ', timer: 900, showConfirmButton: false });
                     }
                 } else {
                     Swal.fire('ส่งคำขอลงทะเบียนสำเร็จ', 'กรุณารอแอดมินอนุมัติบัญชีของคุณก่อนเข้าใช้งาน', 'success');
@@ -1127,54 +1158,71 @@ createApp({
             if (res && res.status === 'success') {
                 mustResetModal.value = false;
                 authForm.value.password = '';
-                await fetchData(true);
+                fetchData(false);
                 Swal.fire('เปลี่ยนรหัสผ่านสำเร็จ', 'ระบบได้บันทึกรหัสผ่านใหม่เรียบร้อยแล้ว', 'success');
             } else {
                 Swal.fire('ผิดพลาด', res ? res.message : 'เปลี่ยนรหัสผ่านไม่สำเร็จ', 'error');
             }
         };
 
-        // ================= ASYNC FAST FETCH =================
-        const fetchData = async (showLoading = false) => {
+        // ================= INSTANT CACHE + SINGLE-CALL SYNC =================
+        const getCacheKey = () => `ck_cache_${cleanStr(user.value.role)}_${normalizeColor(user.value.color)}`;
+
+        const loadLocalCache = () => {
+            try {
+                const raw = localStorage.getItem(getCacheKey());
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed.members)) members.value = parsed.members;
+                if (Array.isArray(parsed.budget)) budgetList.value = parsed.budget;
+                return parsed.members && parsed.members.length > 0;
+            } catch (e) {
+                return false;
+            }
+        };
+
+        const saveLocalCache = () => {
+            try {
+                localStorage.setItem(getCacheKey(), JSON.stringify({
+                    ts: Date.now(),
+                    members: members.value,
+                    budget: budgetList.value
+                }));
+            } catch (e) {}
+        };
+
+        const fetchData = async (forceSpinner = false) => {
             if (!token.value) return;
             lastFetchError.value = '';
-            if (showLoading) Swal.fire({ title: 'กำลังโหลดข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            const hasCached = loadLocalCache();
+            isSyncing.value = true;
+
+            // แสดง Popup โหลดเฉพาะตอนที่ยังไม่มี Cache ในเครื่องเลย
+            const showModal = forceSpinner && !hasCached;
+            if (showModal) {
+                Swal.fire({ title: 'กำลังโหลดข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            }
 
             try {
-                const resM = await callSheet('getMembers');
-                if (Array.isArray(resM)) {
-                    members.value = resM.map(m => {
-                        const dept = (m.department || '').trim();
-                        let col = normalizeColor(m.color);
-                        if (!col || !departments[col]) col = getDeptColor(dept);
-                        return {
-                            ...m,
-                            department: dept,
-                            color: col,
-                            level: normalizeLevel(m.level),
-                            room: m.room ? String(m.room).trim() : '-',
-                            shirt_size: (m.shirt_size || 'M').toString().toUpperCase().trim(),
-                            is_paid: m.is_paid === true || String(m.is_paid).toLowerCase() === 'true',
-                            is_received: m.is_received === true || String(m.is_received).toLowerCase() === 'true'
-                        };
-                    });
-                    if (showLoading) Swal.close();
-                } else if (resM) {
-                    lastFetchError.value = resM.message || 'ไม่สามารถดึงข้อมูลรายชื่อได้';
-                    if (showLoading) Swal.fire('โหลดข้อมูลไม่สำเร็จ', lastFetchError.value, 'error');
-                } else if (showLoading) {
-                    Swal.close();
-                }
-
-                if (canAccessBudget.value) {
-                    callSheet('getBudget').then(resB => {
-                        if (Array.isArray(resB)) budgetList.value = resB;
-                    });
+                const res = await callSheet('getInitData');
+                if (res && res.status === 'success') {
+                    members.value = normalizeMembersList(res.members || []);
+                    if (Array.isArray(res.budget)) budgetList.value = res.budget;
+                    saveLocalCache();
+                } else if (Array.isArray(res)) {
+                    // รองรับกรณี Code.gs ยังเป็นเวอร์ชันเก่า
+                    members.value = normalizeMembersList(res);
+                    saveLocalCache();
+                } else if (res) {
+                    lastFetchError.value = res.message || 'ไม่สามารถดึงข้อมูลรายชื่อได้';
+                    if (showModal) Swal.fire('โหลดข้อมูลไม่สำเร็จ', lastFetchError.value, 'error');
                 }
             } catch (err) {
                 console.error("Fetch error:", err);
                 lastFetchError.value = 'เกิดข้อผิดพลาดในการโหลดข้อมูล';
-                if (showLoading) Swal.fire('ผิดพลาด', lastFetchError.value, 'error');
+            } finally {
+                isSyncing.value = false;
+                if (showModal) Swal.close();
             }
         };
 
@@ -1218,7 +1266,7 @@ createApp({
             }
 
             if (levelFilter.value !== 'all') {
-                list = list.filter(m => normalizeLevel(m.level) === levelFilter.value);
+                list = list.filter(m => m.level === levelFilter.value);
             }
             if (departmentFilter.value !== 'all') {
                 list = list.filter(m => m.department === departmentFilter.value);
@@ -1242,24 +1290,41 @@ createApp({
             });
         });
 
+        const getRoomSizeSummary = (roomMembers) => {
+            const sum = {};
+            for (let i = 0; i < roomMembers.length; i++) {
+                const s = roomMembers[i].shirt_size || 'M';
+                sum[s] = (sum[s] || 0) + 1;
+            }
+            return sum;
+        };
+
+        // คำนวณจัดกลุ่ม + สรุปไซต์ประจำห้องครั้งเดียวใน computed เพื่อไม่ให้เบราว์เซอร์ทำงานหนักตอนเรนเดอร์
         const groupedMembers = computed(() => {
             const groups = {};
             filteredMembers.value.forEach(m => {
                 const dept = m.department || 'ไม่ระบุแผนก';
-                const lvl = normalizeLevel(m.level);
-                const roomKey = lvl === 'คณะครู/บุคลากร' ? 'คณะครูและบุคลากร' : `${lvl} ห้อง ${m.room || '1'}`;
+                const roomKey = m.level === 'คณะครู/บุคลากร' ? 'คณะครูและบุคลากร' : `${m.level} ห้อง ${m.room || '1'}`;
                 if (!groups[dept]) groups[dept] = {};
-                if (!groups[dept][roomKey]) groups[dept][roomKey] = [];
-                groups[dept][roomKey].push(m);
+                if (!groups[dept][roomKey]) groups[dept][roomKey] = { list: [], sizeSummary: {} };
+                groups[dept][roomKey].list.push(m);
+                const sz = m.shirt_size || 'M';
+                groups[dept][roomKey].sizeSummary[sz] = (groups[dept][roomKey].sizeSummary[sz] || 0) + 1;
             });
             return groups;
         });
+
+        const getVisibleRoomMembers = (key, list) => {
+            if (list.length <= 50 || expandedRooms.value[key]) return list;
+            return list.slice(0, 50);
+        };
 
         const pdfRoomPages = computed(() => {
             const MAX_ROWS_PER_PAGE = 25;
             const pages = [];
             for (const [deptName, deptRooms] of Object.entries(groupedMembers.value)) {
-                for (const [roomName, roomMembers] of Object.entries(deptRooms)) {
+                for (const [roomName, roomData] of Object.entries(deptRooms)) {
+                    const roomMembers = roomData.list;
                     const totalSubPages = Math.max(1, Math.ceil(roomMembers.length / MAX_ROWS_PER_PAGE));
                     const roomColor = (roomMembers[0] && roomMembers[0].color) ? roomMembers[0].color : getDeptColor(deptName);
                     for (let i = 0; i < totalSubPages; i++) {
@@ -1271,6 +1336,7 @@ createApp({
                             color: roomColor,
                             members: slice,
                             allRoomMembers: roomMembers,
+                            sizeSummary: roomData.sizeSummary,
                             startIndex: start,
                             subPage: i + 1,
                             totalSubPages,
@@ -1403,9 +1469,7 @@ createApp({
                         }
                     }
 
-                    if (!fullName && (firstName || lastName)) {
-                        fullName = `${firstName} ${lastName}`.trim();
-                    }
+                    if (!fullName && (firstName || lastName)) fullName = `${firstName} ${lastName}`.trim();
                     if (!fullName) {
                         const possibleName = nonEmpty.find(c =>
                             !/^\d+$/.test(c) &&
@@ -1515,41 +1579,38 @@ createApp({
         };
 
         const confirmSaveImport = async () => {
-            const validRows = importRows.value.filter(r => r.name && r.name.trim().length >= 2);
+            const validRows = importRows.value.filter(r => r.name && r.name.trim().length >= 2).map(r => ({
+                name: sanitizeInput(r.name),
+                student_id: sanitizeInput(r.student_id),
+                level: r.level,
+                room: r.room || '-',
+                shirt_size: r.shirt_size,
+                color: r.color,
+                department: r.department,
+                is_paid: !!r.is_paid,
+                is_received: !!r.is_received,
+                member_type: r.department === 'คณะครู/บุคลากร' ? 'staff' : 'student'
+            }));
             if (validRows.length === 0) {
                 Swal.fire('แจ้งเตือน', 'ไม่มีรายการที่มีชื่อ-นามสกุลถูกต้อง', 'warning');
                 return;
             }
 
             Swal.fire({
-                title: `กำลังนำเข้าข้อมูล 0 / ${validRows.length}`,
-                text: 'กรุณาอย่าปิดหน้าต่างนี้...',
+                title: `กำลังนำเข้าข้อมูล ${validRows.length} รายการ...`,
+                text: 'กำลังบันทึกรวดเดียว กรุณารอสักครู่...',
                 allowOutsideClick: false,
                 didOpen: () => Swal.showLoading()
             });
 
-            let successCount = 0;
-            for (let i = 0; i < validRows.length; i++) {
-                const r = validRows[i];
-                Swal.update({ title: `กำลังนำเข้าข้อมูล ${i + 1} / ${validRows.length}` });
-                const res = await callSheet('saveMember', {
-                    name: sanitizeInput(r.name),
-                    student_id: sanitizeInput(r.student_id),
-                    level: r.level,
-                    room: r.room || '-',
-                    shirt_size: r.shirt_size,
-                    color: r.color,
-                    department: r.department,
-                    is_paid: !!r.is_paid,
-                    is_received: !!r.is_received,
-                    member_type: r.department === 'คณะครู/บุคลากร' ? 'staff' : 'student'
-                });
-                if (res && res.status === 'success') successCount++;
+            const res = await callSheet('bulkSaveMembers', { rows: validRows });
+            if (res && res.status === 'success') {
+                showImportModal.value = false;
+                await fetchData(false);
+                Swal.fire('นำเข้าข้อมูลสำเร็จ!', `บันทึกข้อมูลเข้าสู่ระบบเรียบร้อยแล้ว ${res.count || validRows.length} รายการ`, 'success');
+            } else {
+                Swal.fire('ผิดพลาด', res ? res.message : 'ไม่สามารถนำเข้าข้อมูลได้', 'error');
             }
-
-            showImportModal.value = false;
-            await fetchData(false);
-            Swal.fire('นำเข้าข้อมูลสำเร็จ!', `บันทึกข้อมูลเข้าสู่ระบบเรียบร้อยแล้ว ${successCount} รายการ`, 'success');
         };
 
         const onMemberFormColorChange = () => {
@@ -1595,7 +1656,7 @@ createApp({
             if (res && res.status === 'success') {
                 showAddMemberModal.value = false;
                 await fetchData(false);
-                Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1000, showConfirmButton: false });
+                Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 900, showConfirmButton: false });
             } else {
                 Swal.fire('ผิดพลาด', res ? res.message : 'ไม่สามารถบันทึกข้อมูลได้', 'error');
             }
@@ -1604,9 +1665,11 @@ createApp({
         const quickToggleStatus = async (member, field) => {
             const updatedVal = !member[field];
             member[field] = updatedVal;
+            saveLocalCache();
             const res = await callSheet('saveMember', { ...member, [field]: updatedVal });
             if (!res || res.status !== 'success') {
                 member[field] = !updatedVal;
+                saveLocalCache();
                 Swal.fire('ผิดพลาด', res ? res.message : 'อัปเดตสถานะไม่สำเร็จ', 'error');
             }
         };
@@ -1627,7 +1690,8 @@ createApp({
             Swal.fire({ title: 'กำลังลบข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
             const res = await callSheet('deleteMember', { id, confirm_password: password });
             if (res && res.status === 'success') {
-                await fetchData(false);
+                members.value = members.value.filter(m => String(m.id) !== String(id));
+                saveLocalCache();
                 Swal.fire('ลบสำเร็จ', 'ลบรายชื่อออกจากระบบแล้ว', 'success');
             } else {
                 Swal.fire('ลบไม่สำเร็จ', res ? res.message : 'รหัสผ่านไม่ถูกต้อง', 'error');
@@ -1649,12 +1713,18 @@ createApp({
             });
             if (!password) return;
 
-            Swal.fire({ title: 'กำลังลบข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            for (const m of targets) {
-                await callSheet('deleteMember', { id: m.id, confirm_password: password });
+            Swal.fire({ title: 'กำลังลบข้อมูลทั้งแผนก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            const res = await callSheet('deleteDepartment', {
+                department: deptName,
+                color: adminFilterColor.value,
+                confirm_password: password
+            });
+            if (res && res.status === 'success') {
+                await fetchData(false);
+                Swal.fire('สำเร็จ', `ลบข้อมูลแผนก ${deptName} เรียบร้อยแล้ว`, 'success');
+            } else {
+                Swal.fire('ผิดพลาด', res ? res.message : 'ลบข้อมูลไม่สำเร็จ', 'error');
             }
-            await fetchData(false);
-            Swal.fire('สำเร็จ', `ลบข้อมูลแผนก ${deptName} เรียบร้อยแล้ว`, 'success');
         };
 
         const confirmBulkPay = async (targetMembers, isChecked) => {
@@ -1674,15 +1744,20 @@ createApp({
             if (!ok.isConfirmed) return;
 
             Swal.fire({ title: 'กำลังอัปเดตสถานะ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            for (const m of toPay) {
-                await callSheet('saveMember', { ...m, is_paid: true });
+            const ids = toPay.map(m => m.id);
+            const res = await callSheet('bulkPayMembers', { ids });
+            if (res && res.status === 'success') {
+                toPay.forEach(m => { m.is_paid = true; });
+                saveLocalCache();
+                Swal.fire('สำเร็จ', `อัปเดตสถานะจ่ายเงินแล้ว ${res.count || toPay.length} คน`, 'success');
+            } else {
+                Swal.fire('ผิดพลาด', res ? res.message : 'อัปเดตสถานะไม่สำเร็จ', 'error');
             }
-            await fetchData(false);
-            Swal.fire('สำเร็จ', `อัปเดตสถานะจ่ายเงินแล้ว ${toPay.length} คน`, 'success');
         };
 
         const confirmBulkPayObj = (roomsObj, isChecked) => {
-            confirmBulkPay(Object.values(roomsObj).flat(), isChecked);
+            const flatMembers = Object.values(roomsObj).flatMap(r => r.list);
+            confirmBulkPay(flatMembers, isChecked);
         };
 
         const totalIncome = computed(() => budgetList.value.filter(b => b.type === 'income').reduce((s, b) => s + Number(b.amount || 0), 0));
@@ -1799,6 +1874,8 @@ createApp({
         const logout = () => {
             token.value = '';
             user.value = {};
+            members.value = [];
+            budgetList.value = [];
             localStorage.removeItem('ck_token');
             localStorage.removeItem('ck_user');
         };
@@ -1809,23 +1886,7 @@ createApp({
                 .then(r => { if (r.isConfirmed) logout(); });
         };
 
-        const getRoomSizeSummary = (roomMembers) => {
-            const sum = {};
-            roomMembers.forEach(m => {
-                const s = m.shirt_size || 'M';
-                sum[s] = (sum[s] || 0) + 1;
-            });
-            return sum;
-        };
-
-        const getAllSizeSummary = () => {
-            const sum = {};
-            filteredMembers.value.forEach(m => {
-                const s = m.shirt_size || 'M';
-                sum[s] = (sum[s] || 0) + 1;
-            });
-            return sum;
-        };
+        const getAllSizeSummary = () => getRoomSizeSummary(filteredMembers.value);
 
         const generateSummary = () => {
             const allSizes = getAllSizeSummary();
@@ -1839,20 +1900,21 @@ createApp({
             html += `</div></div>`;
 
             for (const [dept, rooms] of Object.entries(groupedMembers.value)) {
+                const deptTotal = Object.values(rooms).reduce((acc, r) => acc + r.list.length, 0);
                 html += `<div class="border border-slate-200 rounded-2xl overflow-hidden">`;
-                html += `<div class="bg-slate-800 text-white px-3.5 py-2 font-bold flex justify-between"><span>🏢 ${dept}</span><span>${Object.values(rooms).flat().length} คน</span></div>`;
+                html += `<div class="bg-slate-800 text-white px-3.5 py-2 font-bold flex justify-between"><span>🏢 ${dept}</span><span>${deptTotal} คน</span></div>`;
                 html += `<div class="overflow-x-auto"><table class="w-full text-center border-collapse text-xs">`;
                 html += `<thead class="bg-slate-100"><tr><th class="border p-1.5 text-left">ห้อง</th>`;
                 shirtSizes.forEach(sz => { html += `<th class="border p-1.5">${sz}</th>`; });
                 html += `<th class="border p-1.5 bg-purple-50 font-bold">รวม</th></tr></thead><tbody>`;
 
-                for (const [roomName, rMembers] of Object.entries(rooms)) {
-                    const rSum = getRoomSizeSummary(rMembers);
+                for (const [roomName, roomData] of Object.entries(rooms)) {
+                    const rSum = roomData.sizeSummary;
                     html += `<tr><td class="border p-1.5 text-left font-semibold whitespace-nowrap">${roomName}</td>`;
                     shirtSizes.forEach(sz => {
                         html += `<td class="border p-1.5 ${rSum[sz] ? 'font-bold text-slate-800' : 'text-slate-300'}">${rSum[sz] || 0}</td>`;
                     });
-                    html += `<td class="border p-1.5 bg-purple-50 font-bold text-purple-700">${rMembers.length}</td></tr>`;
+                    html += `<td class="border p-1.5 bg-purple-50 font-bold text-purple-700">${roomData.list.length}</td></tr>`;
                 }
                 html += `</tbody></table></div></div>`;
             }
@@ -1884,9 +1946,7 @@ createApp({
 
             try {
                 await nextTick();
-                if (document.fonts && document.fonts.ready) {
-                    await document.fonts.ready;
-                }
+                if (document.fonts && document.fonts.ready) await document.fonts.ready;
                 await new Promise(resolve => setTimeout(resolve, 150));
 
                 const container = document.getElementById('pdf-container');
@@ -1973,13 +2033,13 @@ createApp({
         });
 
         return {
-            token, user, isAdmin, normalizedUserColor, isLoginMode, showPassword, currentTab, lastFetchError,
+            token, user, isAdmin, normalizedUserColor, isLoginMode, showPassword, currentTab, lastFetchError, isSyncing, expandedRooms,
             showAddMemberModal, showTransactionModal, showEditProfileModal, showProfileMenu, mustResetModal, showImportModal,
             transactionMode, isExportingPDF, exportTimestamp, members, budgetList, userList,
             levelFilter, adminFilterColor, departmentFilter, searchQuery,
             authForm, forcePwForm, memberForm, transactionForm, profileForm,
             levels, shirtSizes, uniqueDepartments, currentDepartmentOptions,
-            filteredMembers, groupedMembers, pdfRoomPages, currentExportScopeLabel, paidCount, receivedCount,
+            filteredMembers, groupedMembers, getVisibleRoomMembers, pdfRoomPages, currentExportScopeLabel, paidCount, receivedCount,
             canEditMembers, canDeleteMembers, canAccessBudget, canManageBudget,
             totalIncome, totalExpense,
             authAction, submitForcedPasswordChange, fetchData,
